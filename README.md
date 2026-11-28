@@ -1,6 +1,6 @@
 # W
 
-W is a set of tools for running a Minecraft SMP on Paper and Folia. This is the first preview, `0.1.0`.
+W is a set of tools for running a Minecraft SMP on Paper and Folia. This is the first preview, `0.1.0`, with the WDoctor command-line jar at `0.1.1`.
 
 | Part | What it does | Folder | Licence |
 |---|---|---|---|
@@ -15,15 +15,16 @@ Downloads, checksums and the tested server builds are on the [Releases](../../re
 
 Always test on a copy of your server, never on the live one.
 
-1. Copy your server folder.
-2. Boot the Paper version you want to move to once, in its own folder, so it downloads its libraries.
-3. Scan the copy's plugins against it:
+1. Copy your server folder. It needs to have been started once, which any server you run has.
+2. Scan the copy's plugins:
 
    ```bash
-   java -jar WDoctor-CLI-0.1.0.jar scan copy/plugins --against target-server --md report.md
+   java -jar WDoctor-CLI-0.1.1.jar scan copy/plugins --md report.md
    ```
 
-4. Read `report.md`. Each finding names the plugin, the reason and, where one is involved, the dependency.
+3. Read `report.md`. It checks against the next Paper version, using the signed index built into the jar, and each finding names the plugin, the reason and, where one is involved, the dependency.
+
+The built-in index covers Paper 26.1.2 to 26.3. If your server runs another version, the scan says so. For the closest check, boot the Paper version you want to move to once in its own folder and add `--against target-server`. The scan then uses that version's real classes instead of the index.
 
 WPlugins goes in `plugins/` like any other plugin; turn its modules on or off in `plugins/WPlugins/config.yml`.
 

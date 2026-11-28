@@ -7,6 +7,13 @@ Static Paper upgrade readiness scanner, Paper 26.4 config-merge auditor, and Ed2
 - **`w-doctor-cli`** (Java 17): `WDoctor-CLI-<version>.jar` — `wdoctor scan`, `wdoctor audit`, `wdoctor kb keygen|build|sign|verify|info`.
 - **`w-doctor-paper`** (Java 21, `api-version: '1.21'`, `folia-supported: true`): `WDoctor-<version>.jar` for Paper & Purpur `1.21.4`–`26.x` (`/wdoctor scan|report|audit|support|kb`).
 
+## Scan
+```bash
+java -jar WDoctor-CLI-0.1.1.jar scan server/plugins --md report.md            # against the next Paper, from the built-in signed KB
+java -jar WDoctor-CLI-0.1.1.jar scan server/plugins --against target-server   # against a booted target server's real classes
+```
+The built-in KB stores only what the next Paper removed, so it compares against the server `<path>` sits in. Scanning a jar outside a started server gives a local health check; pass `--baseline <server folder>` to compare it.
+
 ## Build
 ```bash
 export JAVA_HOME=/path/to/jdk-21

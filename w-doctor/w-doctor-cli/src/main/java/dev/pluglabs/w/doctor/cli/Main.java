@@ -15,6 +15,7 @@ import dev.pluglabs.w.doctor.scan.Scanner;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -32,7 +33,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
-@Command(name = "wdoctor", mixinStandardHelpOptions = true, version = "WDoctor 0.1.0",
+@Command(name = "wdoctor", mixinStandardHelpOptions = true, version = "WDoctor CLI 0.1.1",
         description = "Static Paper upgrade readiness scanner, Paper 26.4 config auditor, and signed KB toolchain. "
                 + "Exit codes: 0 ok, 1 --fail-on match, 2 error.",
         subcommands = {Main.Scan.class, Main.Audit.class, Main.Kb.class})
@@ -41,11 +42,14 @@ public final class Main implements Runnable {
     public static void main(String[] args) {
         System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
         System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
-        int code = new CommandLine(new Main()).setExecutionExceptionHandler((e, command, parsed) -> {
+        System.exit(commandLine().execute(args));
+    }
+
+    static CommandLine commandLine() {
+        return new CommandLine(new Main()).setExecutionExceptionHandler((e, command, parsed) -> {
             System.err.println("error: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
             return 2;
-        }).execute(args);
-        System.exit(code);
+        });
     }
 
     @Override
@@ -70,10 +74,11 @@ public final class Main implements Runnable {
         @Option(names = "--against", paramLabel = "SERVER", description = "Booted target Paper server folder or jar.")
         Path against;
 
-        @Option(names = "--baseline", paramLabel = "SERVER", description = "Booted baseline Paper server folder or jar.")
+        @Option(names = "--baseline", paramLabel = "SERVER",
+                description = "Booted baseline Paper server folder or jar (default: the server that <path> sits in, when it has been started once).")
         Path baseline;
 
-        @Option(names = "--kb", paramLabel = "FILE", description = "Path to doctor-kb-<serial>.json.gz (G3/G9/G10).")
+        @Option(names = "--kb", paramLabel = "FILE", description = "Path to doctor-kb-<serial>.json.gz (default without --against: the signed KB built into this jar).")
         Path kbFile;
 
         @Option(names = "--kb-sig", paramLabel = "SIG", description = "Detached Ed25519 .sig file (defaults to <kb>.sig when --kb-pubkey is set).")
@@ -103,7 +108,9 @@ public final class Main implements Runnable {
 
         @Override
         public Integer call() throws IOException {
-            KnowledgeBase kb = loadKb();
+            if (!Files.exists(path)) throw new IllegalArgumentException("Not found: " + path);
+            boolean builtInKb = kbFile == null && against == null;
+            KnowledgeBase kb = builtInKb ? loadBuiltInKb() : loadKb();
             if (baseline != null && against == null && kb == null) {
                 throw new IllegalArgumentException("--baseline needs --against or --kb");
             }
@@ -123,7 +130,7 @@ public final class Main implements Runnable {
                     if (effectiveTargetVersion == null) effectiveTargetVersion = link.targetVersion();
                 }
             } else if (kb != null) {
-                Platform base = baseline == null ? null : Platform.open(baseline);
+                Platform base = baseline != null ? Platform.open(baseline) : serverAround(path);
                 try {
                     String resolvedTarget = targetVersion;
                     if (resolvedTarget == null && base != null) {
@@ -133,11 +140,32 @@ public final class Main implements Runnable {
                         resolvedTarget = kb.targets().keySet().iterator().next();
                     }
                     PlatformIndex idx = resolvedTarget == null ? null : kb.target(resolvedTarget).orElse(null);
+                    if (targetVersion != null && idx == null) {
+                        throw new IllegalArgumentException("The KB has no Paper " + targetVersion + " data. It has: "
+                                + String.join(", ", kb.targets().keySet()));
+                    }
+                    if (idx != null && idx.isDelta() && base == null) {
+                        // The KB stores only what changed since the server's current Paper, so it needs that server.
+                        String hint = "scan <server>/plugins of a server that has been started once, or pass --baseline <server folder>";
+                        if (!builtInKb) {
+                            throw new IllegalArgumentException("The Paper " + idx.version() + " data compares against your server's current Paper: " + hint + ".");
+                        }
+                        System.err.println("note: no started server found around " + path + ", so this is a static scan only. "
+                                + "For the Paper " + idx.version() + " check, " + hint + ".");
+                        idx = null;
+                    }
                     if (idx == null) {
                         reports = Scanner.scan(path, Scanner.Limits.DEFAULT, null, kb);
                     } else {
                         try (Platform target = idx.isDelta() ? Platform.fromDeltaIndex(idx, base) : Platform.fromIndex(idx)) {
                             LinkCheck link = new LinkCheck(target, base);
+                            if (idx.isDelta() && !idx.deltaFrom().equals(link.baselineVersion())) {
+                                // Printed to stderr only; move it into the report if owners miss it.
+                                System.err.println("note: the KB covers what changed from Paper " + idx.deltaFrom() + " to " + idx.version()
+                                        + ", and this server runs " + (link.baselineVersion() == null ? "an unknown version" : link.baselineVersion())
+                                        + ", so changes outside that range are not checked. For a full check, add --against <a booted "
+                                        + idx.version() + " server folder>.");
+                            }
                             reports = Scanner.scan(path, Scanner.Limits.DEFAULT, link, kb);
                             baseLabel = link.baselineLabel();
                             targetLabel = link.targetLabel();
@@ -178,6 +206,32 @@ public final class Main implements Runnable {
                 }
             }
             return 0;
+        }
+
+        /** {@code <server>/plugins} or a jar in it, scanned on its own: the started server it sits in is the baseline. */
+        private static Platform serverAround(Path path) {
+            Path folder = path.toAbsolutePath().normalize();
+            if (!Files.isDirectory(folder)) folder = folder.getParent();
+            Path server = folder == null ? null : folder.getParent();
+            if (server == null || !Files.isDirectory(server.resolve("versions"))) return null;
+            try {
+                return Platform.open(server);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+
+        /** The same signed KB the plugin ships, verified against its pinned key. */
+        private static KnowledgeBase loadBuiltInKb() throws IOException {
+            try (InputStream gz = Main.class.getResourceAsStream("/kb/bundled.json.gz");
+                 InputStream sig = Main.class.getResourceAsStream("/kb/bundled.json.gz.sig");
+                 InputStream pem = Main.class.getResourceAsStream("/kb/wdoctor-kb-public.pem")) {
+                if (gz == null || sig == null || pem == null) {
+                    throw new IOException("this jar has no built-in KB; pass --kb or --against");
+                }
+                PublicKey key = KbSigner.decodePublicKey(new String(pem.readAllBytes(), StandardCharsets.UTF_8));
+                return KbSigner.verifyAndLoad(gz.readAllBytes(), new String(sig.readAllBytes(), StandardCharsets.UTF_8), key, -1);
+            }
         }
 
         private KnowledgeBase loadKb() throws IOException {
