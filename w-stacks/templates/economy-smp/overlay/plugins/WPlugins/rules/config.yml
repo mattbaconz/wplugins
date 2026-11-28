@@ -1,0 +1,27 @@
+# EconomySMP Living Stack — WRules EconomySMP archetype overlay
+pvp:
+  mode: on
+  on-by-default: true
+  cooldown-seconds: 30
+keep-inventory:
+  mode: equipment
+death-penalty:
+  money-percent: 5
+  money-max: "250"
+combat-tag:
+  enabled: true
+  duration-seconds: 15
+  kill-on-logout: true
+  block-ender-pearls: false
+  block-elytra: false
+  block-chorus-fruit: false
+  action-bar: true
+bans:
+  mace: false
+  end-crystal-pvp: true
+  respawn-anchor-pvp: true
+caps:
+  max-entities-per-chunk: 60
+  max-villagers-per-chunk: 12
+spawn-protection:
+  radius: 16

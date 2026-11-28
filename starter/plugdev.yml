@@ -1,0 +1,21 @@
+type: plugin
+server: paper
+version: 26.3.4
+port: 25591
+build:
+  system: gradle
+  module: w-plugins
+  task: build
+  jarTask: jar
+  jarPattern: w-plugins/build/libs/WPlugins-*.jar
+jvm:
+  memory: 1G
+run:
+  cleanup: never
+  autoStop: false
+dev:
+  gamemode: survival
+  world: flat
+  op: true
+  peaceful: true
+  onlineMode: false

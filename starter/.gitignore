@@ -1,0 +1,7 @@
+.gradle/
+build/
+.idea/
+*.iml
+.plugdev/run/
+.plugdev/media/
+build.log

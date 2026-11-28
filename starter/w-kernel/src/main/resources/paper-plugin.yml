@@ -1,0 +1,31 @@
+name: w-kernel
+version: '${version}'
+main: dev.pluglabs.w.kernel.WKernelPlugin
+loader: dev.pluglabs.w.kernel.WKernelLoader
+api-version: '1.21.11'
+folia-supported: true
+description: The W Kernel. Every W module needs it.
+dependencies:
+  server:
+    # Optional: the Kernel serves W placeholders through whichever is installed.
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    MiniPlaceholders:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  w.kernel.version:
+    description: See the W Kernel and w-api versions.
+    default: true
+  w.kernel.modules:
+    description: List the installed W modules.
+    default: op
+  w.kernel.reload:
+    description: Reload the W Kernel config.
+    default: op
+  w.kernel.studio:
+    description: Export Studio snapshots, apply validated patches, and control the loopback Studio bridge.
+    default: op

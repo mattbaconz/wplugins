@@ -1,0 +1,16 @@
+name: CozySMP
+version: "1.0.0"
+description: Folia Cozy SMP with opt-in PvP, keep-items rules, claims, and WDoctor checks.
+preset: cozy
+memory: 4G
+platform:
+  server: folia
+  minecraft: "26.2"
+  build: "7"
+  jar: folia-26.2-7.jar
+overlay: overlay
+plugins:
+  - local: ../../../starter/w-plugins/build/libs/WPlugins-0.1.0.jar
+    as: WPlugins.jar
+  - local: ../../../w-doctor/w-doctor-paper/build/libs/WDoctor-0.1.0.jar
+    as: WDoctor.jar

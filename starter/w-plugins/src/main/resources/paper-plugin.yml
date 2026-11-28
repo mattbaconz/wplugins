@@ -1,0 +1,125 @@
+name: WPlugins
+version: '${version}'
+main: dev.pluglabs.w.bundle.WPluginsPlugin
+loader: dev.pluglabs.w.kernel.WKernelLoader
+api-version: '1.21.11'
+folia-supported: true
+description: WPlugins — modular Paper & Folia SMP core (Economy, Claims, Rules, Essentials, Studio Bridge).
+provides:
+  - w-kernel
+dependencies:
+  server:
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    MiniPlaceholders:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    BlueMap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    squaremap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    dynmap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    WorldGuard:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    WorldEdit:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  w.kernel.version:
+    description: See the WPlugins and w-api versions.
+    default: true
+  w.kernel.modules:
+    description: List the active W modules.
+    default: op
+  w.kernel.reload:
+    description: Reload WPlugins configs and lang files.
+    default: op
+  w.kernel.studio:
+    description: Export Studio snapshots, preview/apply/rollback patches, and toggle the loopback Studio bridge.
+    default: op
+  w.economy.balance:
+    description: See your own balance with /balance.
+    default: true
+  w.economy.balance.others:
+    description: See another player's balance with /balance <player>.
+    default: true
+  w.economy.pay:
+    description: Pay another player with /pay.
+    default: true
+  w.economy.baltop:
+    description: See the richest players with /baltop.
+    default: true
+  w.economy.admin:
+    description: Give, take and set balances with /eco.
+    default: op
+  w.claims.claim:
+    description: Claim land with the claim tool, and use /claim, /trust, /untrust and /group.
+    default: true
+  w.claims.buy:
+    description: Buy claim blocks with /claim buy.
+    default: true
+  w.claims.admin:
+    description: Manage any claim, server claims, GriefPrevention import, and inactive claim restore.
+    default: op
+  w.rules.rules:
+    description: See the server's rules with /rules.
+    default: true
+  w.rules.pvp:
+    description: Turn your own PvP on or off with /pvp.
+    default: true
+  w.rules.withdraw:
+    description: Withdraw spare Lifesteal hearts with /withdraw.
+    default: true
+  w.rules.keep-inventory:
+    description: Keep all items and levels on death, whatever keep-inventory says.
+    default: false
+  w.rules.combat.bypass:
+    description: Bypass combat tagging restrictions.
+    default: op
+  w.rules.bans.bypass:
+    description: Bypass item and dimension bans.
+    default: op
+  w.rules.spawn.bypass:
+    description: Build and fight inside spawn protection radius.
+    default: op
+  w.rules.admin:
+    description: Apply rule presets and revive eliminated Lifesteal players.
+    default: op
+  w.essentials.home:
+    description: Use /home, /sethome, /delhome and /homes.
+    default: true
+  w.essentials.warp:
+    description: Use /warp and /warps.
+    default: true
+  w.essentials.spawn:
+    description: Use /spawn.
+    default: true
+  w.essentials.tpa:
+    description: Use /tpa, /tpahere, /tpaccept, /tpdeny and /tptoggle.
+    default: true
+  w.essentials.rtp:
+    description: Use /rtp to random teleport safely.
+    default: true
+  w.essentials.back:
+    description: Use /back to return to your previous location.
+    default: true
+  w.essentials.admin:
+    description: Set/delete warps, set spawn, and import EssentialsX data.
+    default: op

@@ -1,0 +1,34 @@
+name: w-essentials
+version: '${version}'
+main: dev.pluglabs.w.essentials.WEssentialsPlugin
+api-version: '1.21.11'
+folia-supported: true
+description: W Essentials — Folia-native homes, warps, spawn, TPA, RTP, /back, Dialog UI and EssentialsX importer.
+dependencies:
+  server:
+    w-kernel:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  w.essentials.home:
+    description: Use /home, /sethome, /delhome and /homes.
+    default: true
+  w.essentials.warp:
+    description: Use /warp and /warps.
+    default: true
+  w.essentials.spawn:
+    description: Use /spawn.
+    default: true
+  w.essentials.tpa:
+    description: Use /tpa, /tpahere, /tpaccept, /tpdeny and /tptoggle.
+    default: true
+  w.essentials.rtp:
+    description: Use /rtp to random teleport safely.
+    default: true
+  w.essentials.back:
+    description: Use /back to return to your last location.
+    default: true
+  w.essentials.admin:
+    description: Set/delete warps, set spawn, and import EssentialsX data.
+    default: op

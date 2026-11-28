@@ -1,0 +1,19 @@
+name: EconomySMP
+version: "1.0.0"
+description: Paper Economy SMP with WPlugins and WDoctor, including a death tax and combat tagging.
+preset: economy-smp
+memory: 4G
+platform:
+  server: paper
+  minecraft: "26.3"
+  build: "231"
+  jar: paper-26.3-231.jar
+overlay: overlay
+secrets:
+  - file: plugins/WPlugins/config.yml
+    key: token
+plugins:
+  - local: ../../../starter/w-plugins/build/libs/WPlugins-0.1.0.jar
+    as: WPlugins.jar
+  - local: ../../../w-doctor/w-doctor-paper/build/libs/WDoctor-0.1.0.jar
+    as: WDoctor.jar

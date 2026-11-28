@@ -1,0 +1,49 @@
+name: w-claims
+version: '${version}'
+main: dev.pluglabs.w.claims.WClaimsPlugin
+api-version: '1.21.11'
+folia-supported: true
+description: W Claims, land players claim with a golden shovel.
+dependencies:
+  server:
+    w-kernel:
+      load: BEFORE
+      required: true
+      join-classpath: true
+    # Any economy registered as W's EconomyService, such as W Economy, lets players buy claim blocks.
+    w-economy:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    # Claims are drawn on these web maps when they are installed.
+    BlueMap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    squaremap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    dynmap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    # With WorldGuard, a player can't claim over a region where WorldGuard won't let them build.
+    WorldGuard:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    WorldEdit:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  w.claims.claim:
+    description: Claim land with the claim tool, and use /claim, /trust, /untrust and /group.
+    default: true
+  w.claims.buy:
+    description: Buy claim blocks with /claim buy.
+    default: true
+  w.claims.admin:
+    description: Delete any claim, ignore claims, make and manage server claims with /claim server, give claim blocks, import GriefPrevention claims, and see and restore claims removed for inactivity.
+    default: op

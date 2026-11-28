@@ -1,0 +1,12 @@
+name: WDoctor
+version: '${version}'
+main: dev.pluglabs.w.doctor.paper.WDoctorPlugin
+api-version: '1.21'
+folia-supported: true
+description: Paper upgrade readiness scanner and Paper 26.4 config-merge auditor. Never class-loads or runs scanned jars.
+authors:
+  - PLUG Labs
+permissions:
+  wdoctor.use:
+    description: Run /wdoctor scan, report, audit, support and kb commands
+    default: op

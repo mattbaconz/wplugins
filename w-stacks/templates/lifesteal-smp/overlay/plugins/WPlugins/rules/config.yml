@@ -1,0 +1,33 @@
+# Lifesteal SMP Living Stack overlay
+pvp:
+  mode: on
+  on-by-default: true
+  cooldown-seconds: 30
+keep-inventory:
+  mode: vanilla
+combat-tag:
+  enabled: true
+  duration-seconds: 20
+  kill-on-logout: true
+  block-ender-pearls: true
+  block-elytra: true
+  block-chorus-fruit: true
+  action-bar: true
+lifesteal:
+  enabled: true
+  starting-hearts: 10
+  min-hearts: 0
+  max-hearts: 20
+  hearts-per-kill: 1
+  lose-heart-on-natural-death: false
+  elimination-mode: spectator
+  allow-withdraw: true
+bans:
+  mace: true
+  end-crystal-pvp: true
+  respawn-anchor-pvp: true
+caps:
+  max-entities-per-chunk: 50
+  max-villagers-per-chunk: 10
+spawn-protection:
+  radius: 16

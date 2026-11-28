@@ -1,0 +1,19 @@
+# Cozy SMP Living Stack overlay
+pvp:
+  mode: choice
+  on-by-default: false
+  cooldown-seconds: 30
+keep-inventory:
+  mode: items
+combat-tag:
+  enabled: false
+lifesteal:
+  enabled: false
+bans:
+  end-crystal-pvp: true
+  respawn-anchor-pvp: true
+caps:
+  max-entities-per-chunk: 80
+  max-villagers-per-chunk: 16
+spawn-protection:
+  radius: 24

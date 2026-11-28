@@ -1,0 +1,45 @@
+name: w-rules
+version: '${version}'
+main: dev.pluglabs.w.rules.WRulesPlugin
+api-version: '1.21.11'
+folia-supported: true
+description: W Rules, the server's gameplay rules in one config (PvP, combat tag, Lifesteal, bans, farm caps, spawn protection).
+dependencies:
+  server:
+    w-kernel:
+      load: BEFORE
+      required: true
+      join-classpath: true
+    w-economy:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    w-claims:
+      load: BEFORE
+      required: false
+      join-classpath: false
+permissions:
+  w.rules.rules:
+    description: See the server's rules with /rules.
+    default: true
+  w.rules.pvp:
+    description: Turn your own PvP on or off with /pvp, when the server lets players choose.
+    default: true
+  w.rules.withdraw:
+    description: Withdraw spare Lifesteal hearts with /withdraw.
+    default: true
+  w.rules.keep-inventory:
+    description: Keep all items and levels on death, whatever keep-inventory says.
+    default: false
+  w.rules.combat.bypass:
+    description: Bypass combat tagging restrictions.
+    default: op
+  w.rules.bans.bypass:
+    description: Bypass item and dimension bans.
+    default: op
+  w.rules.spawn.bypass:
+    description: Build and fight inside spawn protection radius.
+    default: op
+  w.rules.admin:
+    description: Apply rule presets and revive eliminated Lifesteal players.
+    default: op

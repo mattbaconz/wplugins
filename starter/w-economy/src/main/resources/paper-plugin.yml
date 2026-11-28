@@ -1,0 +1,33 @@
+name: w-economy
+version: '${version}'
+main: dev.pluglabs.w.economy.WEconomyPlugin
+api-version: '1.21.11'
+folia-supported: true
+description: W Economy, the ledger behind every balance.
+dependencies:
+  server:
+    w-kernel:
+      load: BEFORE
+      required: true
+      join-classpath: true
+    # Vault or VaultUnlocked (both are named Vault): W Economy registers as its economy when one is installed.
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  w.economy.balance:
+    description: See your own balance with /balance.
+    default: true
+  w.economy.balance.others:
+    description: See another player's balance with /balance <player>.
+    default: true
+  w.economy.pay:
+    description: Pay another player with /pay.
+    default: true
+  w.economy.baltop:
+    description: See the richest players with /baltop.
+    default: true
+  w.economy.admin:
+    description: Give, take and set balances with /eco.
+    default: op
