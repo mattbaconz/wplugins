@@ -212,9 +212,6 @@ public class WDoctorPlugin extends JavaPlugin implements Listener {
                 sender.sendMessage(Component.text("[WDoctor] No newer Paper target in KB yet. "
                         + "WDoctor checked installed dependencies, patterns, and server configs.", NamedTextColor.GRAY));
             }
-            if (firstRun && !config.kbFetch()) {
-                sender.sendMessage(Component.text("[WDoctor] Tip: run /wdoctor kb on to opt into signed daily KB updates (sends zero server data).", NamedTextColor.DARK_GRAY));
-            }
         } catch (IOException | RuntimeException e) {
             sender.sendMessage(Component.text("[WDoctor] Scan failed: " + e.getMessage(), NamedTextColor.RED));
             getLogger().warning("Scan failed: " + e.getMessage());
