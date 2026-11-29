@@ -21,7 +21,7 @@ tasks.processResources {
 }
 
 // CLI-only fix release; the plugin stays 0.1.0 because the WStacks templates pin its jar by name and hash.
-version = "0.1.1"
+version = "0.1.2"
 
 tasks.shadowJar {
     archiveFileName.set("WDoctor-CLI-${project.version}.jar")

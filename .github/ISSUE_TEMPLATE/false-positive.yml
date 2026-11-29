@@ -1,0 +1,36 @@
+name: Wrong verdict
+description: WDoctor rated a plugin wrongly for a Paper version.
+title: "Wrong verdict: "
+body:
+  - type: markdown
+    attributes:
+      value: The link in your WDoctor report fills in the first five fields. Tell us what the plugin actually did on that Paper version.
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+  - type: input
+    id: sha256
+    attributes:
+      label: Jar SHA-256
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+  - type: input
+    id: target
+    attributes:
+      label: Target Paper version
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened on the server
+      description: For example, the plugin enabled and its commands worked. A console line or two helps.
+    validations:
+      required: true

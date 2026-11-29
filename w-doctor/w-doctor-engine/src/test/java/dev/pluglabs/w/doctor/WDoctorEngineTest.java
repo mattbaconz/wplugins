@@ -102,6 +102,8 @@ class WDoctorEngineTest {
         assertFalse(byName(live, "BrokenPlug").isBlockedOnly());
         assertEquals(Compat.BROKEN, byName(live, "DependentPlug").compat());
         assertTrue(byName(live, "DependentPlug").isBlockedOnly());
+        assertTrue(Reports.markdown(live).contains("](https://github.com/mattbaconz/wplugins/issues/new?template=false-positive.yml&plugin=BrokenPlug&"),
+                "wrong-verdict link opens the public repo's issue form");
 
         // 2. Full zero-bytecode KB PlatformIndex scan (G3)
         PlatformIndex fullIdx = PlatformIndex.fromServer(targetServer, "26.3", "242", false);

@@ -33,7 +33,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
-@Command(name = "wdoctor", mixinStandardHelpOptions = true, version = "WDoctor CLI 0.1.1",
+@Command(name = "wdoctor", mixinStandardHelpOptions = true, version = "WDoctor CLI 0.1.2",
         description = "Static Paper upgrade readiness scanner, Paper 26.4 config auditor, and signed KB toolchain. "
                 + "Exit codes: 0 ok, 1 --fail-on match, 2 error.",
         subcommands = {Main.Scan.class, Main.Audit.class, Main.Kb.class})

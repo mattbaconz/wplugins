@@ -1,6 +1,6 @@
 # W
 
-W is a set of tools for running a Minecraft SMP on Paper and Folia. This is the first preview, `0.1.0`, with the WDoctor command-line jar at `0.1.1`.
+W is a set of tools for running a Minecraft SMP on Paper and Folia. This is the first preview, `0.1.0`, with the WDoctor command-line jar at `0.1.2`.
 
 | Part | What it does | Folder | Licence |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Always test on a copy of your server, never on the live one.
 2. Scan the copy's plugins:
 
    ```bash
-   java -jar WDoctor-CLI-0.1.1.jar scan copy/plugins --md report.md
+   java -jar WDoctor-CLI-0.1.2.jar scan copy/plugins --md report.md
    ```
 
 3. Read `report.md`. It checks against the next Paper version, using the signed index built into the jar, and each finding names the plugin, the reason and, where one is involved, the dependency.

@@ -29,7 +29,7 @@ public final class Reports {
     private static final int DISCORD_LINE = 110;
     private static final int TABLE_CELL = 80;
     private static final String BLOCKED = "BLOCKED";
-    private static final String ISSUE_BASE = "https://github.com/pluglabs/w-doctor/issues/new?template=false-positive.yml";
+    private static final String ISSUE_BASE = "https://github.com/mattbaconz/wplugins/issues/new?template=false-positive.yml";
     private static final Pattern ANSI = Pattern.compile("\u001B\\[[0-9;?]*[ -/]*[@-~]");
     private static final Pattern UNPRINTABLE = Pattern.compile("[\\p{Cc}\\p{Cf}]+");
 
