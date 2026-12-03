@@ -87,6 +87,7 @@ public final class ClaimsModule implements Listener {
     }
     host.getServer().getPluginManager().registerEvents(tool, host);
     host.getServer().getPluginManager().registerEvents(protection, host);
+    host.getServer().getPluginManager().registerEvents(new EntryTitles(claims, tool, config::get), host);
     host.getServer().getPluginManager().registerEvents(this, host);
     host.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
       List<LiteralCommandNode<CommandSourceStack>> nodes = new ArrayList<>(commands.nodes());

@@ -64,9 +64,16 @@ class ClaimsPlaceholdersTest {
     assertEquals("containers", placeholders.resolve(bob, "claims_here_trust"));
     bob.teleport(new Location(world, 2.5, 65, 2.5));
     assertEquals("containers", placeholders.resolve(bob, "claims_here_trust"), "the claim's trust counts in its subclaim");
+    assertEquals("", placeholders.resolve(bob, "claims_here_name"), "an unnamed claim");
+    plugin.claims().rename(home.id(), "Alex's Farm", Actor.player(alex), "test");
+    assertEquals("Alex's Farm", placeholders.resolve(bob, "claims_here_name"), "an unnamed subclaim shows its claim's name");
+    long barn = plugin.claims().regionAt(new Location(world, 2.5, 65, 2.5)).orElseThrow().id();
+    plugin.claims().rename(barn, "Barn", Actor.player(alex), "test");
+    assertEquals("Barn", placeholders.resolve(bob, "claims_here_name"));
     bob.teleport(new Location(world, 50.5, 65, 50.5));
     assertEquals("", placeholders.resolve(bob, "claims_here_owner"), "the wild is empty");
     assertEquals("", placeholders.resolve(bob, "claims_here_trust"));
+    assertEquals("", placeholders.resolve(bob, "claims_here_name"));
 
     alex.teleport(new Location(world, 5.5, 65, 5.5));
     assertEquals("manage", placeholders.resolve(alex, "claims_here_trust"));

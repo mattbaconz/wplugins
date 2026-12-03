@@ -3,6 +3,8 @@ package dev.pluglabs.w.claims;
 import dev.pluglabs.w.api.RegionService.Region;
 import dev.pluglabs.w.api.RegionService.Trust;
 import dev.pluglabs.w.api.SoundService;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +23,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.block.data.Directional;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.EnderPearl;
+import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -49,6 +52,8 @@ import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.CauldronLevelChangeEvent;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.AreaEffectCloudApplyEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -75,12 +80,15 @@ import org.bukkit.event.world.StructureGrowEvent;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Merchant;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.projectiles.ProjectileSource;
 
 /**
  * Keeps claims safe: players need trust for what they do inside one, and nothing from outside a
- * claim (fluids, pistons, dispensers, fire, explosions, griefing mobs) reaches into it. Every check
- * reads the in-memory index, so it is safe on any region thread.
+ * claim (fluids, pistons, dispensers, fire, explosions, griefing mobs) reaches into it. Each claim's
+ * flags decide PvP, monster spawning, and whether its own explosions and fire break its blocks.
+ * Every check reads the in-memory index, so it is safe on any region thread.
  */
 final class Protection implements Listener {
 
@@ -130,14 +138,32 @@ final class Protection implements Listener {
     if (region == null || claims.allows(player.getUniqueId(), region, level)) {
       return false;
     }
+    String name = names.apply(region.owner());
+    warn(player, Component.translatable(message, Argument.string("owner", name == null ? region.owner().toString() : name)));
+    return true;
+  }
+
+  /** Tells the player {@code message} with the error sound, unless they were told something in the last few seconds. */
+  private void warn(Player player, Component message) {
     long now = nanos.getAsLong();
     Long last = lastWarned.get(player.getUniqueId());
     if (last == null || now - last >= QUIET_NANOS) {
       lastWarned.put(player.getUniqueId(), now);
-      String name = names.apply(region.owner());
-      player.sendMessage(Component.translatable(message, Argument.string("owner", name == null ? region.owner().toString() : name)));
+      player.sendMessage(message);
       sounds.play(player, "error");
     }
+  }
+
+  /** Whether PvP is off in a claim either player stands in; tells the attacker once in a while. */
+  private boolean noPvp(Player attacker, Player target) {
+    Region region = at(target.getLocation());
+    if (region == null || claims.flag(region, Claims.Flag.PVP)) {
+      region = at(attacker.getLocation());
+      if (region == null || claims.flag(region, Claims.Flag.PVP)) {
+        return false;
+      }
+    }
+    warn(attacker, Component.translatable("w-claims.denied.pvp"));
     return true;
   }
 
@@ -286,7 +312,14 @@ final class Protection implements Listener {
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onDamage(EntityDamageByEntityEvent event) {
     Entity victim = event.getEntity();
-    if (victim instanceof Player || victim instanceof Enemy) {
+    if (victim instanceof Player target) {
+      Player attacker = player(event.getDamager());
+      if (attacker != null && !attacker.equals(target) && noPvp(attacker, target)) {
+        event.setCancelled(true);
+      }
+      return;
+    }
+    if (victim instanceof Enemy) {
       return;
     }
     Player attacker = player(event.getDamager());
@@ -317,7 +350,8 @@ final class Protection implements Listener {
         return;
       }
     }
-    if (event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION || event.getCause() == HangingBreakEvent.RemoveCause.ENTITY) {
+    if (event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION && !claims.flag(region, Claims.Flag.EXPLOSIONS)
+        || event.getCause() == HangingBreakEvent.RemoveCause.ENTITY) {
       event.setCancelled(true);
     }
   }
@@ -376,8 +410,9 @@ final class Protection implements Listener {
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onSplash(PotionSplashEvent event) {
     Player thrower = player(event.getPotion());
+    boolean harmful = event.getAffectedEntities().stream().anyMatch(e -> e instanceof Player) && harmful(event.getPotion().getEffects());
     for (LivingEntity target : event.getAffectedEntities()) {
-      if (shielded(thrower, target)) {
+      if (shielded(thrower, target, harmful)) {
         event.setIntensity(target, 0);
       }
     }
@@ -386,13 +421,34 @@ final class Protection implements Listener {
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onCloud(AreaEffectCloudApplyEvent event) {
     Player thrower = event.getEntity().getSource() instanceof Player p ? p : null;
-    event.getAffectedEntities().removeIf(target -> shielded(thrower, target));
+    boolean harmful = event.getAffectedEntities().stream().anyMatch(e -> e instanceof Player) && harmful(effects(event.getEntity()));
+    event.getAffectedEntities().removeIf(target -> shielded(thrower, target, harmful));
   }
 
-  /** Whether a player's potion must not touch {@code target}: an animal or villager in a claim they lack containers trust in. */
-  private boolean shielded(Player thrower, LivingEntity target) {
-    return thrower != null && !(target instanceof Player) && !(target instanceof Enemy)
-        && denied(thrower, at(target.getLocation()), Trust.CONTAINERS);
+  private static List<PotionEffect> effects(AreaEffectCloud cloud) {
+    List<PotionEffect> effects = new ArrayList<>(cloud.getCustomEffects());
+    if (cloud.getBasePotionType() != null) {
+      effects.addAll(cloud.getBasePotionType().getPotionEffects());
+    }
+    return effects;
+  }
+
+  private static boolean harmful(Collection<PotionEffect> effects) {
+    return effects.stream().anyMatch(e -> e.getType().getEffectCategory() == PotionEffectType.Category.HARMFUL);
+  }
+
+  /**
+   * Whether a player's potion must not touch {@code target}: an animal or villager in a claim they lack
+   * containers trust in, or another player where PvP is off when the potion is harmful.
+   */
+  private boolean shielded(Player thrower, LivingEntity target, boolean harmful) {
+    if (thrower == null || target instanceof Enemy) {
+      return false;
+    }
+    if (target instanceof Player other) {
+      return harmful && !other.equals(thrower) && noPvp(thrower, other);
+    }
+    return denied(thrower, at(target.getLocation()), Trust.CONTAINERS);
   }
 
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -442,28 +498,55 @@ final class Protection implements Listener {
 
   // The world
 
+  // ponytail: CreatureSpawnEvent builds the mob first; switch to Paper's PreCreatureSpawnEvent if spark shows it.
+  /** With mobs off, monsters don't spawn naturally in the claim. Spawners, eggs and raids still work. */
+  @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+  public void onSpawn(CreatureSpawnEvent event) {
+    SpawnReason reason = event.getSpawnReason();
+    if (event.getEntity() instanceof Enemy && (reason == SpawnReason.NATURAL || reason == SpawnReason.PATROL || reason == SpawnReason.REINFORCEMENTS)) {
+      Region region = at(event.getLocation());
+      if (region != null && !claims.flag(region, Claims.Flag.MOBS)) {
+        event.setCancelled(true);
+      }
+    }
+  }
+
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onEntityExplode(EntityExplodeEvent event) {
-    event.blockList().removeIf(b -> at(b) != null);
+    keepBlocks(at(event.getLocation()), event.blockList());
   }
 
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onBlockExplode(BlockExplodeEvent event) {
-    event.blockList().removeIf(b -> at(b) != null);
+    keepBlocks(at(event.getBlock()), event.blockList());
+  }
+
+  /** Claimed blocks survive an explosion unless it started in their claim and explosions are on there. */
+  private void keepBlocks(Region from, List<Block> blocks) {
+    blocks.removeIf(b -> {
+      Region to = at(b);
+      return to != null && !(reaches(from, to) && claims.flag(to, Claims.Flag.EXPLOSIONS));
+    });
   }
 
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onExplosionDamage(EntityDamageEvent event) {
     EntityDamageEvent.DamageCause cause = event.getCause();
     if ((cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION || cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION)
-        && !(event.getEntity() instanceof Player) && !(event.getEntity() instanceof Enemy) && at(event.getEntity().getLocation()) != null) {
-      event.setCancelled(true);
+        && !(event.getEntity() instanceof Player) && !(event.getEntity() instanceof Enemy)) {
+      Region region = at(event.getEntity().getLocation());
+      if (region != null && !claims.flag(region, Claims.Flag.EXPLOSIONS)) {
+        event.setCancelled(true);
+      }
     }
   }
 
+  /** Blocks in a claim burn only with fire on there, and only from fire inside it. */
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onBurn(BlockBurnEvent event) {
-    if (at(event.getBlock()) != null) {
+    Region region = at(event.getBlock());
+    if (region != null && !(claims.flag(region, Claims.Flag.FIRE)
+        && (event.getIgnitingBlock() == null || reaches(at(event.getIgnitingBlock()), region)))) {
       event.setCancelled(true);
     }
   }
@@ -478,9 +561,9 @@ final class Protection implements Listener {
         : event.getIgnitingEntity() == null ? null : player(event.getIgnitingEntity());
     if (player != null) {
       check(event, player, region, Trust.BUILD);
-    } else if (event.getIgnitingBlock() == null || !reaches(at(event.getIgnitingBlock()), region)) {
-      // Spread, lava, lightning and fireballs from outside. Fire the claim lit itself, such as a
-      // campfire or a dispenser inside, is the owner's business.
+    } else if (event.getIgnitingBlock() == null ? !claims.flag(region, Claims.Flag.FIRE) : !reaches(at(event.getIgnitingBlock()), region)) {
+      // Spread and lava from outside, and lightning and fireballs unless fire is on. Fire the claim lit
+      // itself, such as a campfire or a dispenser inside, is the owner's business.
       event.setCancelled(true);
     }
   }

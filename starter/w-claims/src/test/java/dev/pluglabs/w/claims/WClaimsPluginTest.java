@@ -7,14 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.pluglabs.w.api.EconomyService;
 import dev.pluglabs.w.api.EconomyService.Account;
+import dev.pluglabs.w.api.EconomyService;
 import dev.pluglabs.w.api.GroupService;
 import dev.pluglabs.w.api.JournalEvent.Actor;
 import dev.pluglabs.w.api.JournalService;
-import dev.pluglabs.w.api.RegionService;
 import dev.pluglabs.w.api.RegionService.Region;
 import dev.pluglabs.w.api.RegionService.Trust;
+import dev.pluglabs.w.api.RegionService;
 import dev.pluglabs.w.economy.WEconomyPlugin;
 import dev.pluglabs.w.kernel.WKernelPlugin;
 import dev.pluglabs.w.kernel.text.Messages;
@@ -32,10 +32,13 @@ import org.bukkit.TreeType;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Cow;
 import org.bukkit.entity.EnderPearl;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.LivingEntity;
@@ -44,23 +47,32 @@ import org.bukkit.entity.Zombie;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockFertilizeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockIgniteEvent.IgniteCause;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.entity.AreaEffectCloudApplyEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.PortalCreateEvent;
 import org.bukkit.event.world.StructureGrowEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -805,5 +817,169 @@ class WClaimsPluginTest {
     assertTrue(said(alex).startsWith("That costs 1,000.00 coins and you have"));
     assertEquals(5, plugin.claims().bonus(alex.getUniqueId()));
     assertNotNull(economyPlugin.getName());
+  }
+
+  EntityDamageByEntityEvent punch(PlayerMock attacker, PlayerMock target) {
+    DamageSource source = DamageSource.builder(DamageType.PLAYER_ATTACK).withDirectEntity(attacker).withCausingEntity(attacker).build();
+    EntityDamageByEntityEvent event = new EntityDamageByEntityEvent(attacker, target, DamageCause.ENTITY_ATTACK, source, 1);
+    server.getPluginManager().callEvent(event);
+    return event;
+  }
+
+  PotionSplashEvent splash(PlayerMock thrower, PlayerMock target, PotionEffectType effect) {
+    ThrownPotion potion = fake(ThrownPotion.class, Map.of("getShooter", thrower, "getEffects", List.of(new PotionEffect(effect, 100, 0))));
+    PotionSplashEvent event = new PotionSplashEvent(potion, null, at(5, 5), BlockFace.UP, new HashMap<>(Map.of(target, 1.0)));
+    server.getPluginManager().callEvent(event);
+    return event;
+  }
+
+  void configure(ClaimsConfig.Flags flags) throws Exception {
+    ClaimsConfig d = ClaimsConfig.DEFAULTS;
+    plugin.config().saveAndReload(new ClaimsConfig(d.tool(), d.startingBlocks(), d.blocksPerHour(), d.maxPlaytimeBlocks(), d.pricePerBlock(),
+        d.minWidth(), d.minArea(), d.disabledWorlds(), d.inactiveDays(), flags, d.entryTitles()));
+  }
+
+  @Test
+  void ownersTurnPvpOffInTheirClaim() {
+    loadClaims();
+    alexClaim();
+    assertFalse(punch(bob, alex).isCancelled(), "PvP is on in claims unless the owner turns it off");
+    bob.performCommand("claim flag pvp off");
+    assertEquals("Only Alex can change this claim's flags.", said(bob));
+    assertTrue(alex.performCommand("claim flag pvp off"));
+    assertEquals("PvP: now off in this claim.", said(alex));
+    assertTrue(punch(bob, alex).isCancelled());
+    assertEquals("PvP is off here.", said(bob));
+    assertEquals(0, splash(bob, alex, PotionEffectType.POISON).getIntensity(alex), "a harmful potion counts as PvP");
+    assertEquals(1, splash(bob, alex, PotionEffectType.INSTANT_HEALTH).getIntensity(alex), "a healing potion still lands");
+
+    bob.teleport(new Location(world, 20.5, Y + 1, 20.5));
+    assertTrue(punch(bob, alex).isCancelled(), "hitting into the claim from outside");
+    assertTrue(punch(alex, bob).isCancelled(), "hitting out of the claim");
+    said(alex);
+    alex.teleport(new Location(world, 21.5, Y + 1, 20.5));
+    assertFalse(punch(bob, alex).isCancelled(), "out in the wild");
+
+    alex.teleport(inside());
+    assertTrue(alex.performCommand("claim flag pvp default"));
+    assertEquals("PvP: back to the server default, on", said(alex));
+    bob.teleport(inside());
+    assertFalse(punch(bob, alex).isCancelled());
+  }
+
+  @Test
+  void flagsLetMonstersExplosionsAndFireIntoAClaim() {
+    loadClaims();
+    alexClaim();
+    Zombie zombie = fake(Zombie.class, Map.of("getLocation", inside()));
+    CreatureSpawnEvent spawn = new CreatureSpawnEvent(zombie, SpawnReason.NATURAL);
+    server.getPluginManager().callEvent(spawn);
+    assertFalse(spawn.isCancelled(), "monsters spawn in claims by default");
+    assertTrue(alex.performCommand("claim flag mobs off"));
+    assertEquals("Monster spawning: now off in this claim.", said(alex));
+    CreatureSpawnEvent night = new CreatureSpawnEvent(zombie, SpawnReason.NATURAL);
+    server.getPluginManager().callEvent(night);
+    assertTrue(night.isCancelled());
+    CreatureSpawnEvent spawner = new CreatureSpawnEvent(zombie, SpawnReason.SPAWNER);
+    server.getPluginManager().callEvent(spawner);
+    assertFalse(spawner.isCancelled(), "a spawner still works");
+    CreatureSpawnEvent cow = new CreatureSpawnEvent(fake(Cow.class, Map.of("getLocation", inside())), SpawnReason.NATURAL);
+    server.getPluginManager().callEvent(cow);
+    assertFalse(cow.isCancelled(), "animals aren't monsters");
+
+    List<Block> creeper = new ArrayList<>(List.of(at(5, 5), at(6, 6)));
+    server.getPluginManager().callEvent(new EntityExplodeEvent(bob, at(4, 4).getLocation(), creeper, 1, ExplosionResult.DESTROY));
+    assertEquals(List.of(), creeper, "explosions break no claimed blocks by default");
+    assertTrue(alex.performCommand("claim flag explosions on"));
+    assertEquals("Explosions break blocks: now on in this claim.", said(alex));
+    List<Block> inside = new ArrayList<>(List.of(at(5, 5), at(6, 6), at(20, 20)));
+    server.getPluginManager().callEvent(new EntityExplodeEvent(bob, at(4, 4).getLocation(), inside, 1, ExplosionResult.DESTROY));
+    assertEquals(List.of(at(5, 5), at(6, 6), at(20, 20)), inside);
+    List<Block> outside = new ArrayList<>(List.of(at(9, 5), at(10, 5)));
+    server.getPluginManager().callEvent(new EntityExplodeEvent(bob, at(11, 5).getLocation(), outside, 1, ExplosionResult.DESTROY));
+    assertEquals(List.of(at(10, 5)), outside, "TNT outside still can't reach in");
+
+    BlockBurnEvent burn = new BlockBurnEvent(at(5, 5), at(5, 6));
+    server.getPluginManager().callEvent(burn);
+    assertTrue(burn.isCancelled(), "fire burns nothing in claims by default");
+    BlockIgniteEvent lightning = new BlockIgniteEvent(at(5, 5), IgniteCause.LIGHTNING, (Entity) null);
+    server.getPluginManager().callEvent(lightning);
+    assertTrue(lightning.isCancelled());
+    assertTrue(alex.performCommand("claim flag fire on"));
+    assertEquals("Fire burns blocks: now on in this claim.", said(alex));
+    BlockBurnEvent burns = new BlockBurnEvent(at(5, 5), at(5, 6));
+    server.getPluginManager().callEvent(burns);
+    assertFalse(burns.isCancelled());
+    BlockBurnEvent across = new BlockBurnEvent(at(9, 5), at(10, 5));
+    server.getPluginManager().callEvent(across);
+    assertTrue(across.isCancelled(), "fire outside never crosses the border");
+    BlockIgniteEvent strike = new BlockIgniteEvent(at(5, 5), IgniteCause.LIGHTNING, (Entity) null);
+    server.getPluginManager().callEvent(strike);
+    assertFalse(strike.isCancelled());
+  }
+
+  @Test
+  void theServerCanLockAFlagAndAdminsStillSetIt() throws Exception {
+    loadClaims();
+    Region home = alexClaim();
+    ClaimsConfig.Flags d = ClaimsConfig.Flags.DEFAULTS;
+    configure(new ClaimsConfig.Flags(new ClaimsConfig.Rule(false, false), d.mobs(), d.explosions(), d.fire()));
+    assertTrue(punch(bob, alex).isCancelled(), "PvP is off in every claim");
+    said(bob);
+
+    assertTrue(alex.performCommand("claim flag"));
+    assertEquals("Flags in Alex's claim:", said(alex));
+    assertEquals("▸ PvP: off (the server decides)", said(alex));
+    assertEquals("▸ Monster spawning: on (server default)", said(alex));
+    assertEquals("▸ Explosions break blocks: off (server default)", said(alex));
+    assertEquals("▸ Fire burns blocks: off (server default)", said(alex));
+    alex.performCommand("claim flag pvp on");
+    assertEquals("PvP: the server sets this for every claim.", said(alex));
+    assertEquals(List.of("mobs", "explosions", "fire"), new ClaimMenu(plugin.claims(), plugin.tool()).flagButtons(alex, home).stream()
+        .map(b -> b.key().substring("w-claims.flag.".length())).toList());
+    assertEquals("/claim flag mobs off", new ClaimMenu(plugin.claims(), plugin.tool()).flagButtons(alex, home).getFirst().command());
+
+    alex.addAttachment(plugin, "w.claims.admin", true);
+    assertTrue(alex.performCommand("claim flag pvp on"));
+    assertEquals("PvP: now on in this claim.", said(alex));
+    assertFalse(punch(bob, alex).isCancelled(), "an admin's setting beats the lock");
+
+    Region barn = plugin.claims().subdivide(home.id(), 1, 1, 3, 3, Actor.player(alex), "test").region();
+    alex.teleport(new Location(world, 2.5, Y + 1, 2.5));
+    assertTrue(alex.performCommand("claim flag fire on"));
+    said(alex);
+    assertTrue(plugin.claims().flag(plugin.claims().byId(home.id()).orElseThrow(), Claims.Flag.FIRE), "a subclaim's flags are its claim's");
+    assertTrue(plugin.claims().flag(barn, Claims.Flag.FIRE));
+  }
+
+  @Test
+  void ownersNameClaimsAndVisitorsSeeTheName() {
+    loadClaims();
+    Region home = alexClaim();
+    alex.performCommand("claim name");
+    assertEquals("Name the claim you stand in with /claim name and a name. /claim name off removes it.", said(alex));
+    bob.performCommand("claim name Bob's Place");
+    assertEquals("Only Alex can name this claim.", said(bob));
+    alex.performCommand("claim name <red>Evil");
+    assertEquals("A name is up to 32 letters, digits, spaces and _ ' & ! . , - and starts with a letter or digit.", said(alex));
+    assertNull(plugin.claims().claimName(home.id()));
+
+    assertTrue(alex.performCommand("claim name Alex's Farm"));
+    assertEquals("Named it Alex's Farm. Players see the name when they walk in.", said(alex));
+    assertEquals("Alex's Farm", plugin.claims().claimName(home.id()));
+    assertTrue(alex.performCommand("claim list"));
+    said(alex);
+    assertEquals("▸ Alex's Farm · world at 4, 4 · 10×10 (100 blocks)", said(alex));
+    assertTrue(bob.performCommand("claim"));
+    assertTrue(said(bob).startsWith("Alex's Farm · This is Alex's claim"));
+
+    Region barn = plugin.claims().subdivide(home.id(), 1, 1, 3, 3, Actor.player(alex), "test").region();
+    plugin.claims().rename(barn.id(), "Barn", Actor.player(alex), "test");
+    bob.simulatePlayerMove(new Location(world, 2.5, Y + 1, 2.5));
+    assertEquals("Entering Barn", plain(bob.nextActionBar()));
+
+    assertTrue(alex.performCommand("claim name off"));
+    assertEquals("Removed its name.", said(alex));
+    assertNull(plugin.claims().claimName(home.id()));
   }
 }

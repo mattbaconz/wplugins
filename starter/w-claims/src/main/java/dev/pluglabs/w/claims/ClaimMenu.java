@@ -29,7 +29,7 @@ import org.bukkit.entity.Player;
 final class ClaimMenu {
 
   /** What a button asks before its command runs. */
-  enum Form { NONE, TRUST, UNTRUST, ABANDON }
+  enum Form { NONE, TRUST, UNTRUST, ABANDON, NAME, FLAGS }
 
   /** A button: its label's lang key, and the command it runs once its form, if any, is filled in. */
   record Button(String key, String command, Form form) {}
@@ -58,10 +58,14 @@ final class ClaimMenu {
         buttons.add(new Button("w-claims.menu.trusted", "/claim trusted", Form.NONE));
       }
       if (here.owner().equals(id) || claims.staff(id, here)) {
+        buttons.add(new Button("w-claims.menu.name", "/claim name $(name)", Form.NAME));
         if (here.subclaim()) {
           buttons.add(new Button(here.restricted() ? "w-claims.menu.unrestrict" : "w-claims.menu.restrict", "/claim restrict", Form.NONE));
           buttons.add(new Button("w-claims.menu.remove-subclaim", "/claim abandon", Form.ABANDON));
         } else {
+          if (!flagButtons(player, here).isEmpty()) {
+            buttons.add(new Button("w-claims.menu.flags", "/claim flag", Form.FLAGS));
+          }
           buttons.add(new Button(tool.subdividing(id) ? "w-claims.menu.subdivide-off" : "w-claims.menu.subdivide", "/claim subdivide", Form.NONE));
           buttons.add(new Button("w-claims.menu.abandon", "/claim abandon", Form.ABANDON));
         }
@@ -69,6 +73,13 @@ final class ClaimMenu {
     }
     buttons.add(new Button("w-claims.menu.list", "/claim list", Form.NONE));
     return buttons;
+  }
+
+  /** A button for each flag the player may change in {@code claim}, each turning it the other way. */
+  List<Button> flagButtons(Player player, Region claim) {
+    return Arrays.stream(Claims.Flag.values()).filter(f -> claims.canChange(player, f))
+        .map(f -> new Button("w-claims.flag." + f.key(), "/claim flag " + f.key() + (claims.flag(claim, f) ? " off" : " on"), Form.NONE))
+        .toList();
   }
 
   /** The menu for where the player stands, in their language: Geyser can't translate W's own text. */
@@ -89,6 +100,18 @@ final class ClaimMenu {
           DialogInput.singleOption("level", text(player, "w-claims.menu.level"), Arrays.stream(Trust.values())
               .map(t -> OptionEntry.create(Claims.name(t), text(player, "w-claims.level." + Claims.name(t)), t == Trust.BUILD)).toList()).build())));
       case UNTRUST -> open(form(player, label, b.command(), List.of(name(player))));
+      case NAME -> {
+        String current = claims.claimName(here.id());
+        yield open(form(player, label, b.command(), List.of(DialogInput.text("name", text(player, "w-claims.menu.name-input"))
+            .initial(current == null ? "" : current).maxLength(32).build())));
+      }
+      case FLAGS -> open(Dialog.create(d -> d.empty()
+          .base(DialogBase.builder(label).body(List.of(DialogBody.plainMessage(text(player, "w-claims.menu.flags-about")))).build())
+          .type(DialogType.multiAction(flagButtons(player, here).stream().map(f -> ActionButton.builder(render(player,
+                  Component.translatable("w-claims.menu.flag", Argument.component("flag", Component.translatable(f.key())),
+                      Argument.component("state", ClaimCommands.state(f.command().endsWith(" off"))))))
+              .width(200).action(DialogAction.staticAction(ClickEvent.runCommand(f.command()))).build()).toList())
+              .columns(1).exitAction(ActionButton.builder(text(player, "w-claims.menu.close")).build()).build())));
       case ABANDON -> open(Dialog.create(d -> d.empty()
           .base(DialogBase.builder(label).body(List.of(DialogBody.plainMessage(render(player, Component.translatable(
               here.subclaim() ? "w-claims.menu.remove-subclaim-confirm" : "w-claims.menu.abandon-confirm",

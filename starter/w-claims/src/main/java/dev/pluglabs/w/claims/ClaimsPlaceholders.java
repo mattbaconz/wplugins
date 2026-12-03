@@ -12,9 +12,10 @@ import org.bukkit.plugin.Plugin;
 /**
  * A player's {@code %w_claims_claims%} (how many claims they have) and {@code blocks_used}; for an
  * online player also {@code blocks_total}, {@code blocks_free}, and for the spot they stand on
- * {@code here_owner} (the owner's name, "the server" for a server claim) and {@code here_trust}
- * ({@code none}, {@code access}, {@code containers}, {@code build} or {@code manage}). Both
- * {@code here} placeholders are empty in the wild.
+ * {@code here_owner} (the owner's name, "the server" for a server claim), {@code here_name} (the
+ * claim's name, or in a subclaim its own name or else its claim's; empty when unnamed) and {@code here_trust} ({@code none},
+ * {@code access}, {@code containers}, {@code build} or {@code manage}). The {@code here}
+ * placeholders are empty in the wild.
  */
 final class ClaimsPlaceholders {
 
@@ -50,6 +51,18 @@ final class ClaimsPlaceholders {
       }
       String name = names.apply(region.owner());
       return name == null ? region.owner().toString() : name;
+    });
+    service.register(owner, moduleName, "here_name", (player, arg) -> {
+      Player online = online(player, arg);
+      if (online == null) {
+        return null;
+      }
+      Region region = claims.regionAt(online.getLocation()).orElse(null);
+      String name = region == null ? null : claims.claimName(region.id());
+      if (name == null && region != null && region.subclaim()) {
+        name = claims.claimName(region.parent());
+      }
+      return name == null ? "" : name;
     });
     service.register(owner, moduleName, "here_trust", (player, arg) -> {
       Player online = online(player, arg);

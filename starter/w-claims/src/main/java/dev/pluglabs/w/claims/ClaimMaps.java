@@ -17,7 +17,7 @@ import net.kyori.adventure.translation.GlobalTranslator;
 
 /**
  * Draws every claim on the web maps the server has installed: BlueMap, squaremap and Dynmap. Player
- * claims are blue and the server's are orange, and each is labelled with its owner, so colour is never
+ * claims are blue and the server's are orange, and each is labelled with its name and owner, so colour is never
  * the only signal. Subclaims aren't drawn. A map catches up within five seconds of a change.
  */
 final class ClaimMaps {
@@ -114,8 +114,11 @@ final class ClaimMaps {
   }
 
   private Area area(Region r) {
-    String owner = names.apply(r.owner());
-    String label = text(Component.translatable("w-claims.map.claim", Argument.string("owner", owner == null ? r.owner().toString() : owner)));
+    String known = names.apply(r.owner());
+    var owner = Argument.string("owner", known == null ? r.owner().toString() : known);
+    String name = claims.claimName(r.id());
+    String label = text(name == null ? Component.translatable("w-claims.map.claim", owner)
+        : Component.translatable("w-claims.map.claim-named", Argument.string("name", name), owner));
     return new Area("claim-" + r.id(), r.world(), label, r.minX(), r.minZ(), r.maxX() + 1, r.maxZ() + 1, r.owner().equals(Region.SERVER));
   }
 

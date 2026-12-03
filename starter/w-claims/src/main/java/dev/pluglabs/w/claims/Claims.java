@@ -17,12 +17,14 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -85,10 +87,15 @@ final class Claims implements RegionService, GroupService {
       """, """
       ALTER TABLE claims_claims ADD COLUMN parent INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE claims_claims ADD COLUMN restricted INTEGER NOT NULL DEFAULT 0;
+      """, """
+      ALTER TABLE claims_claims ADD COLUMN name TEXT;
+      ALTER TABLE claims_claims ADD COLUMN flags TEXT NOT NULL DEFAULT '';
       """);
 
   /** What a group may be called. Letters, digits, {@code _} and {@code -} fit Brigadier's word argument. */
   static final Pattern GROUP_NAME = Pattern.compile("[A-Za-z0-9_-]{1,16}");
+  /** What a claim may be called: up to 32 letters, digits, spaces and {@code _'&!.,-}, starting with a letter or digit. */
+  static final Pattern CLAIM_NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _'&!.,-]{0,31}");
   static final int MAX_GROUPS = 20;
   static final int MAX_MEMBERS = 100;
   /** Subclaims a player's claim may hold. The server's claims have no limit. */
@@ -96,6 +103,24 @@ final class Claims implements RegionService, GroupService {
 
   /** Vanilla counts play time in ticks. */
   private static final long TICKS_PER_HOUR = 72_000;
+
+  /** What an owner can turn on or off in a claim. Subclaims follow their claim. */
+  enum Flag {
+    PVP, MOBS, EXPLOSIONS, FIRE;
+
+    String key() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+
+    ClaimsConfig.Rule rule(ClaimsConfig.Flags flags) {
+      return switch (this) {
+        case PVP -> flags.pvp();
+        case MOBS -> flags.mobs();
+        case EXPLOSIONS -> flags.explosions();
+        case FIRE -> flags.fire();
+      };
+    }
+  }
 
   enum Status {
     OK,
@@ -193,6 +218,10 @@ final class Claims implements RegionService, GroupService {
   /** When each claim came to W, in epoch ms. */
   private final Map<Long, Long> created = new ConcurrentHashMap<>();
   private final Set<UUID> ignoring = ConcurrentHashMap.newKeySet();
+  /** Claim and subclaim names. Changed under the lock. */
+  private final Map<Long, String> named = new ConcurrentHashMap<>();
+  /** The flags each claim's owner changed; the rest follow the config. Each map is replaced, never changed. */
+  private final Map<Long, Map<Flag, Boolean>> flagged = new ConcurrentHashMap<>();
   // Guarded by lock.
   private long nextId = 1;
   private List<Change> pending = new ArrayList<>();
@@ -228,14 +257,23 @@ final class Claims implements RegionService, GroupService {
       }
       List<Region> regions = new ArrayList<>();
       Map<Long, Long> createdAt = new HashMap<>();
+      Map<Long, String> claimNames = new HashMap<>();
+      Map<Long, Map<Flag, Boolean>> flags = new HashMap<>();
       try (PreparedStatement ps = c.prepareStatement(
-          "SELECT id, world, owner, min_x, min_z, max_x, max_z, created_at, parent, restricted FROM claims_claims");
+          "SELECT id, world, owner, min_x, min_z, max_x, max_z, created_at, parent, restricted, name, flags FROM claims_claims");
           ResultSet rs = ps.executeQuery()) {
         while (rs.next()) {
           long id = rs.getLong(1);
           regions.add(new Region(id, UUID.fromString(rs.getString(2)), UUID.fromString(rs.getString(3)), rs.getInt(4), rs.getInt(5),
               rs.getInt(6), rs.getInt(7), trust.getOrDefault(id, Map.of()), rs.getLong(9), rs.getInt(10) != 0));
           createdAt.put(id, rs.getLong(8));
+          if (rs.getString(11) != null) {
+            claimNames.put(id, rs.getString(11));
+          }
+          Map<Flag, Boolean> set = flags(rs.getString(12));
+          if (!set.isEmpty()) {
+            flags.put(id, set);
+          }
         }
       }
       // AUTOINCREMENT remembers the highest id ever used, so a deleted claim's id never comes back.
@@ -280,6 +318,8 @@ final class Claims implements RegionService, GroupService {
         index = new Index(chunks, byId, groups);
         bonus.putAll(bonuses);
         created.putAll(createdAt);
+        named.putAll(claimNames);
+        flagged.putAll(flags);
       }
       return null;
     }));
@@ -683,6 +723,125 @@ final class Claims implements RegionService, GroupService {
     }
   }
 
+  /** The claim or subclaim's name, or null. */
+  String claimName(long id) {
+    return named.get(id);
+  }
+
+  /** Whether {@code flag} is on in {@code region}: its claim's own setting, or else the config's. */
+  boolean flag(Region region, Flag flag) {
+    Boolean set = flagSet(region.subclaim() ? region.parent() : region.id(), flag);
+    return set != null ? set : flag.rule(config.get().flags()).enabled();
+  }
+
+  /** Whether {@code player} may change {@code flag} in claims they own: when the config lets owners, and always for admins. */
+  boolean canChange(Player player, Flag flag) {
+    return flag.rule(config.get().flags()).ownersCanChange() || player.hasPermission("w.claims.admin") || ignoring(player.getUniqueId());
+  }
+
+  /** The claim's own setting for {@code flag}, or null when it follows the config. */
+  Boolean flagSet(long id, Flag flag) {
+    Map<Flag, Boolean> set = flagged.get(id);
+    return set == null ? null : set.get(flag);
+  }
+
+  /**
+   * Names a claim or subclaim, or clears its name when {@code name} is null. A name must match {@link #CLAIM_NAME}.
+   *
+   * @return the claim, or empty when it was deleted first
+   */
+  Optional<Region> rename(long id, String name, Actor actor, String cause) {
+    if (name != null && !CLAIM_NAME.matcher(name).matches()) {
+      throw new IllegalArgumentException("not a claim name: " + name);
+    }
+    synchronized (lock) {
+      Region region = index.byId().get(id);
+      if (region == null) {
+        return Optional.empty();
+      }
+      String before = named.get(id);
+      if (Objects.equals(before, name)) {
+        return Optional.of(region);
+      }
+      if (name == null) {
+        named.remove(id);
+      } else {
+        named.put(id, name);
+      }
+      // Republish the claim so version() changes and web maps redraw its label.
+      put(region, region);
+      queue(c -> {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE claims_claims SET name = ? WHERE id = ?")) {
+          ps.setString(1, name);
+          ps.setLong(2, id);
+          ps.executeUpdate();
+        }
+        journal.record(c, moduleName, new JournalEvent("claim.name", actor, subject(region.owner()), cause, nameJson(id, before),
+            nameJson(id, name)));
+      });
+      return Optional.of(region);
+    }
+  }
+
+  /**
+   * Turns a flag on or off in a claim, or back to the config's setting when {@code on} is null.
+   *
+   * @return the claim, or empty when it was deleted first or is a subclaim
+   */
+  Optional<Region> setFlag(long id, Flag flag, Boolean on, Actor actor, String cause) {
+    synchronized (lock) {
+      Region region = index.byId().get(id);
+      if (region == null || region.subclaim()) {
+        return Optional.empty();
+      }
+      Boolean before = flagSet(id, flag);
+      if (Objects.equals(before, on)) {
+        return Optional.of(region);
+      }
+      Map<Flag, Boolean> set = new EnumMap<>(Flag.class);
+      set.putAll(flagged.getOrDefault(id, Map.of()));
+      if (on == null) {
+        set.remove(flag);
+      } else {
+        set.put(flag, on);
+      }
+      if (set.isEmpty()) {
+        flagged.remove(id);
+      } else {
+        flagged.put(id, set);
+      }
+      String stored = flagsText(set);
+      queue(c -> {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE claims_claims SET flags = ? WHERE id = ?")) {
+          ps.setString(1, stored);
+          ps.setLong(2, id);
+          ps.executeUpdate();
+        }
+        journal.record(c, moduleName, new JournalEvent("claim.flag", actor, subject(region.owner()), cause,
+            flagJson(id, flag, before), flagJson(id, flag, on)));
+      });
+      return Optional.of(region);
+    }
+  }
+
+  /** Flags as stored: {@code pvp=off,fire=on}. */
+  static String flagsText(Map<Flag, Boolean> flags) {
+    return flags.entrySet().stream().map(e -> e.getKey().key() + "=" + (e.getValue() ? "on" : "off")).collect(Collectors.joining(","));
+  }
+
+  /** {@link #flagsText} read back. Flags this version doesn't know are skipped. */
+  static Map<Flag, Boolean> flags(String text) {
+    Map<Flag, Boolean> flags = new EnumMap<>(Flag.class);
+    for (String pair : text == null ? new String[0] : text.split(",")) {
+      String[] kv = pair.split("=", 2);
+      Flag flag = kv.length < 2 ? null : Arrays.stream(Flag.values()).filter(f -> f.key().equals(kv[0])).findFirst().orElse(null);
+      if (flag != null) {
+        flags.put(flag, kv[1].equals("on"));
+      }
+    }
+    return flags;
+  }
+
   /**
    * Adds claims made by another plugin as they were there, with their trust, skipping the size and
    * claim-block checks. A claim that would overlap one already in W, or an earlier one in the list,
@@ -855,6 +1014,8 @@ final class Claims implements RegionService, GroupService {
       for (Region r : concat(old, subs)) {
         put(r, null);
         created.remove(r.id());
+        named.remove(r.id());
+        flagged.remove(r.id());
       }
       queue(c -> {
         for (String sql : List.of("DELETE FROM claims_trust WHERE claim = ? OR claim IN (SELECT id FROM claims_claims WHERE parent = ?)",
@@ -872,7 +1033,8 @@ final class Claims implements RegionService, GroupService {
   }
 
   // ponytail: brings back every removal the journal still has, so a claim the owner later abandoned can come back too;
-  // skip removals older than their claim's newer events if admins hit that.
+  // skip removals older than their claim's newer events if admins hit that. Names and flags don't come back; journal them
+  // in removedJson if owners miss them.
   /**
    * Brings back the owner's claims that were removed for inactivity, with their trust, for as long as
    * the journal keeps their removal. Each comes back with a new id and counts as new for inactivity.
@@ -1186,6 +1348,15 @@ final class Claims implements RegionService, GroupService {
 
   private static String memberJson(Group g, UUID player, boolean member) {
     return "{\"group\":\"%s\",\"name\":\"%s\",\"player\":\"%s\",\"member\":%s}".formatted(g.id(), g.name(), player, member);
+  }
+
+  /** Names need no escaping: {@link #CLAIM_NAME} allows no quotes or backslashes. */
+  private static String nameJson(long claim, String name) {
+    return "{\"claim\":%d,\"name\":%s}".formatted(claim, name == null ? "null" : "\"" + name + "\"");
+  }
+
+  private static String flagJson(long claim, Flag flag, Boolean on) {
+    return "{\"claim\":%d,\"flag\":\"%s\",\"on\":%s}".formatted(claim, flag.key(), on);
   }
 
   private static String trustJson(long claim, String player, Trust level) {

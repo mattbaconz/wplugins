@@ -106,7 +106,7 @@ class InactiveClaimsTest {
   }
 
   static ClaimsConfig days(int days) {
-    return new ClaimsConfig("golden_shovel", 100, 100, 80_000, "1", 5, 100, List.of(), days);
+    return new ClaimsConfig("golden_shovel", 100, 100, 80_000, "1", 5, 100, List.of(), days, ClaimsConfig.Flags.DEFAULTS, true);
   }
 
   static String name(UUID player) {

@@ -25,10 +25,30 @@ public record ClaimsConfig(
         + " claims forever. A claim is also kept until it has been in W this long, so imported claims get the same time."
         + " /claim inactive shows what the next check removes, and /claim restore brings a player's claims back for as"
         + " long as the W journal keeps them (journal.keep-days in the W Kernel config).")
-    @Range(min = 0, max = 36_500) int inactiveDays) {
+    @Range(min = 0, max = 36_500) int inactiveDays,
+    @Doc("What happens inside claims unless their owner changes it with /claim flag or the claim menu.") Flags flags,
+    @Doc("Show a claim's name as a title when a player walks into it. Owners name claims with /claim name.")
+    boolean entryTitles) {
 
   public static final ClaimsConfig DEFAULTS =
-      new ClaimsConfig("golden_shovel", 100, 100, 80_000, "1", 5, 100, List.of(), 60);
+      new ClaimsConfig("golden_shovel", 100, 100, 80_000, "1", 5, 100, List.of(), 60, Flags.DEFAULTS, true);
+
+  /** The flags every claim starts with. */
+  public record Flags(
+      @Doc("Players can hurt each other in claims, where the world allows PvP.") Rule pvp,
+      @Doc("Monsters spawn naturally in claims. Spawners and spawn eggs work either way.") Rule mobs,
+      @Doc("Explosions that start inside a claim break its blocks. Explosions from outside never do.") Rule explosions,
+      @Doc("Fire burns blocks inside claims, and lightning can light them. Fire from outside never crosses the border.") Rule fire) {
+
+    public static final Flags DEFAULTS = new Flags(new Rule(true, true), new Rule(true, true), new Rule(false, true), new Rule(false, true));
+  }
+
+  /**
+   * @param enabled whether the flag is on in a claim whose owner hasn't changed it
+   * @param ownersCanChange whether owners may change it; admins always can
+   */
+  public record Rule(@Doc("On in every claim whose owner hasn't changed it.") boolean enabled,
+      @Doc("Owners can turn it on or off in their own claims. Admins always can.") boolean ownersCanChange) {}
 
   public ClaimsConfig {
     Material item = tool == null ? null : Material.matchMaterial(tool);

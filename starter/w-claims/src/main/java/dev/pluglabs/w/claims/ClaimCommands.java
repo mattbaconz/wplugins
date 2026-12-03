@@ -40,6 +40,9 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.minimessage.tag.Tag;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.translation.GlobalTranslator;
@@ -53,8 +56,8 @@ import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
 
 /**
- * {@code /claim} with {@code menu}, {@code list}, {@code abandon}, {@code trusted}, {@code buy}, {@code subdivide}
- * and {@code restrict}, {@code /trust} and {@code /untrust} as GriefPrevention players know them
+ * {@code /claim} with {@code menu}, {@code list}, {@code abandon}, {@code trusted}, {@code buy}, {@code subdivide},
+ * {@code restrict}, {@code name} and {@code flag}, {@code /trust} and {@code /untrust} as GriefPrevention players know them
  * (plus {@code group <name>} for the owner's trust groups), and the admin {@code /claim delete},
  * {@code ignore}, {@code server}, {@code give-blocks}, {@code import griefprevention [--dry-run]},
  * {@code inactive} and {@code restore <player>}. Each claim command acts on the claim the player
@@ -107,6 +110,13 @@ final class ClaimCommands {
       trustee.then(Commands.literal(Claims.name(level)).executes(ctx -> trust(sender(ctx), arg(ctx, "player"), level)));
       group.then(Commands.literal(Claims.name(level)).executes(ctx -> trustGroup(sender(ctx), arg(ctx, "group"), level)));
     }
+    LiteralArgumentBuilder<CommandSourceStack> flag = Commands.literal("flag").executes(ctx -> flags(sender(ctx)));
+    for (Claims.Flag f : Claims.Flag.values()) {
+      flag.then(Commands.literal(f.key())
+          .then(Commands.literal("on").executes(ctx -> flag(sender(ctx), f, true)))
+          .then(Commands.literal("off").executes(ctx -> flag(sender(ctx), f, false)))
+          .then(Commands.literal("default").executes(ctx -> flag(sender(ctx), f, null))));
+    }
     return List.of(
         Commands.literal("claim").requires(permission("w.claims.claim"))
             .executes(ctx -> here(sender(ctx)))
@@ -116,6 +126,9 @@ final class ClaimCommands {
             .then(Commands.literal("trusted").executes(ctx -> trusted(sender(ctx))))
             .then(Commands.literal("subdivide").executes(ctx -> subdivide(sender(ctx))))
             .then(Commands.literal("restrict").executes(ctx -> restrict(sender(ctx))))
+            .then(Commands.literal("name").executes(ctx -> name(sender(ctx), null))
+                .then(Commands.argument("name", StringArgumentType.greedyString()).executes(ctx -> name(sender(ctx), arg(ctx, "name")))))
+            .then(flag)
             .then(Commands.literal("buy").requires(permission("w.claims.buy"))
                 .then(Commands.argument("blocks", IntegerArgumentType.integer(1, MAX_BUY))
                     .executes(ctx -> buy(sender(ctx), IntegerArgumentType.getInteger(ctx, "blocks")))))
@@ -296,7 +309,8 @@ final class ClaimCommands {
       player.sendMessage(Component.translatable("w-claims.list.line",
           Argument.string("world", world == null ? r.world().toString() : world.getName()),
           Argument.numeric("x", (r.minX() + r.maxX()) / 2), Argument.numeric("z", (r.minZ() + r.maxZ()) / 2),
-          Argument.numeric("width", r.width()), Argument.numeric("length", r.length()), Argument.numeric("area", r.area())));
+          Argument.numeric("width", r.width()), Argument.numeric("length", r.length()), Argument.numeric("area", r.area()),
+          Argument.component("name", name(r))));
     }
     return Command.SINGLE_SUCCESS;
   }
@@ -616,6 +630,107 @@ final class ClaimCommands {
       return 0;
     }
     say(player, "success", Component.translatable(restricted ? "w-claims.restrict.on" : "w-claims.restrict.off"));
+    return Command.SINGLE_SUCCESS;
+  }
+
+  /** A claim's name and a separator for a list line, or nothing when it has no name. */
+  private Component name(Region region) {
+    String name = claims.claimName(region.id());
+    return name == null ? Component.empty() : Component.translatable("w-claims.list.name", Argument.string("name", name)).append(Component.space());
+  }
+
+  /** Names the claim or subclaim the player stands in; {@code off} removes its name, and no name says how. */
+  int name(CommandSender sender, String name) {
+    Player player = player(sender);
+    Region region = player == null ? null : standingIn(player);
+    if (region == null) {
+      return 0;
+    }
+    if (!owns(player, region)) {
+      say(player, "error", Component.translatable("w-claims.name.not-yours", Argument.string("owner", tool.owner(region))));
+      return 0;
+    }
+    if (name == null) {
+      player.sendMessage(Component.translatable("w-claims.name.usage"));
+      return 0;
+    }
+    String wanted = name.strip();
+    boolean clear = wanted.equalsIgnoreCase("off");
+    if (!clear && !Claims.CLAIM_NAME.matcher(wanted).matches()) {
+      say(player, "error", Component.translatable("w-claims.name.invalid"));
+      return 0;
+    }
+    if (claims.rename(region.id(), clear ? null : wanted, Actor.player(player), "/claim name " + wanted).isEmpty()) {
+      say(player, "error", Component.translatable("w-claims.gone"));
+      return 0;
+    }
+    say(player, "success", clear ? Component.translatable("w-claims.name.cleared")
+        : Component.translatable("w-claims.name.set", Argument.string("name", wanted)));
+    return Command.SINGLE_SUCCESS;
+  }
+
+  /** The claim around a subclaim, or the claim itself; flags belong to the whole claim. */
+  private Region claimOf(Region region) {
+    return region.subclaim() ? claims.byId(region.parent()).orElse(null) : region;
+  }
+
+  static Component flagName(Claims.Flag flag) {
+    return Component.translatable("w-claims.flag." + flag.key());
+  }
+
+  static Component state(boolean on) {
+    return Component.translatable(on ? "w-claims.flag.on" : "w-claims.flag.off");
+  }
+
+  /** The flags of the claim the player stands in; the owner clicks one to change it. */
+  int flags(CommandSender sender) {
+    Player player = player(sender);
+    Region region = player == null ? null : standingIn(player);
+    Region claim = region == null ? null : claimOf(region);
+    if (claim == null) {
+      return 0;
+    }
+    boolean owner = owns(player, claim);
+    player.sendMessage(Component.translatable("w-claims.flag.header", Argument.string("owner", tool.owner(claim))));
+    for (Claims.Flag f : Claims.Flag.values()) {
+      boolean on = claims.flag(claim, f);
+      boolean changeable = owner && claims.canChange(player, f);
+      Tag toggle = changeable
+          ? Tag.styling(ClickEvent.runCommand("/claim flag " + f.key() + (on ? " off" : " on")),
+              HoverEvent.showText(Component.translatable("w-claims.flag.click", Argument.component("state", state(!on)))))
+          : Tag.styling(style -> { });
+      String source = owner && !changeable ? "fixed" : claims.flagSet(claim.id(), f) != null ? "custom" : "default";
+      player.sendMessage(Component.translatable("w-claims.flag.line", Argument.component("flag", flagName(f)),
+          Argument.component("state", state(on)), Argument.tag("toggle", toggle),
+          Argument.component("source", Component.translatable("w-claims.flag." + source))));
+    }
+    return Command.SINGLE_SUCCESS;
+  }
+
+  /** Turns a flag on or off in the claim the player stands in, or back to the server default when {@code on} is null. */
+  int flag(CommandSender sender, Claims.Flag flag, Boolean on) {
+    Player player = player(sender);
+    Region region = player == null ? null : standingIn(player);
+    Region claim = region == null ? null : claimOf(region);
+    if (claim == null) {
+      return 0;
+    }
+    if (!owns(player, claim)) {
+      say(player, "error", Component.translatable("w-claims.flag.not-yours", Argument.string("owner", tool.owner(claim))));
+      return 0;
+    }
+    if (!claims.canChange(player, flag)) {
+      say(player, "error", Component.translatable("w-claims.flag.locked", Argument.component("flag", flagName(flag))));
+      return 0;
+    }
+    String cause = "/claim flag " + flag.key() + " " + (on == null ? "default" : on ? "on" : "off");
+    Region now = claims.setFlag(claim.id(), flag, on, Actor.player(player), cause).orElse(null);
+    if (now == null) {
+      say(player, "error", Component.translatable("w-claims.gone"));
+      return 0;
+    }
+    say(player, "success", Component.translatable(on == null ? "w-claims.flag.reset" : "w-claims.flag.set",
+        Argument.component("flag", flagName(flag)), Argument.component("state", state(claims.flag(now, flag)))));
     return Command.SINGLE_SUCCESS;
   }
 

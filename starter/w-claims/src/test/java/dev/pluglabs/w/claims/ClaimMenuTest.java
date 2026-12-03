@@ -55,14 +55,14 @@ class ClaimMenuTest {
 
     assertEquals(List.of("list"), keys(menu.buttons(alex, null)), "unclaimed land");
     List<Button> mine = menu.buttons(alex, home);
-    assertEquals(List.of("trust", "untrust", "trusted", "subdivide", "abandon", "list"), keys(mine));
+    assertEquals(List.of("trust", "untrust", "trusted", "name", "flags", "subdivide", "abandon", "list"), keys(mine));
     assertEquals(new Button("w-claims.menu.trust", "/trust $(player) $(level)", Form.TRUST), mine.get(0));
-    assertEquals(new Button("w-claims.menu.abandon", "/claim abandon", Form.ABANDON), mine.get(4));
+    assertEquals(new Button("w-claims.menu.abandon", "/claim abandon", Form.ABANDON), mine.get(6));
     plugin.tool().toggleSubdivide(alex.getUniqueId());
-    assertEquals("subdivide-off", keys(menu.buttons(alex, home)).get(3));
-    assertEquals(List.of("trust", "untrust", "trusted", "restrict", "remove-subclaim", "list"), keys(menu.buttons(alex, sub)));
+    assertEquals("subdivide-off", keys(menu.buttons(alex, home)).get(5));
+    assertEquals(List.of("trust", "untrust", "trusted", "name", "restrict", "remove-subclaim", "list"), keys(menu.buttons(alex, sub)));
     plugin.claims().restrict(sub.id(), true, Actor.player(alex), "test");
-    assertEquals("unrestrict", keys(menu.buttons(alex, plugin.claims().byId(sub.id()).orElseThrow())).get(3));
+    assertEquals("unrestrict", keys(menu.buttons(alex, plugin.claims().byId(sub.id()).orElseThrow())).get(4));
 
     assertEquals(List.of("list"), keys(menu.buttons(bob, home)), "a visitor can only see their own claims");
     plugin.claims().trust(home.id(), bob.getUniqueId(), Trust.MANAGE, Actor.player(alex), "test");

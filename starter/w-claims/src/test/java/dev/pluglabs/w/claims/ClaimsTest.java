@@ -500,15 +500,65 @@ class ClaimsTest {
 
   @Test
   void configRejectsWhatItCannotUse() {
-    assertThrows(IllegalArgumentException.class, () -> new ClaimsConfig("air", 100, 100, 80_000, "1", 5, 100, List.of(), 60));
-    assertThrows(IllegalArgumentException.class, () -> new ClaimsConfig("no_such_item", 100, 100, 80_000, "1", 5, 100, List.of(), 60));
+    assertThrows(IllegalArgumentException.class, () -> new ClaimsConfig("air", 100, 100, 80_000, "1", 5, 100, List.of(), 60, ClaimsConfig.Flags.DEFAULTS, true));
+    assertThrows(IllegalArgumentException.class, () -> new ClaimsConfig("no_such_item", 100, 100, 80_000, "1", 5, 100, List.of(), 60, ClaimsConfig.Flags.DEFAULTS, true));
     for (String price : new String[] {"-1", "1.23456", "", "1e3", "ten"}) {
-      assertThrows(IllegalArgumentException.class, () -> new ClaimsConfig("stick", 100, 100, 80_000, price, 5, 100, List.of(), 60), price);
+      assertThrows(IllegalArgumentException.class, () -> new ClaimsConfig("stick", 100, 100, 80_000, price, 5, 100, List.of(), 60, ClaimsConfig.Flags.DEFAULTS, true), price);
     }
-    assertTrue(new ClaimsConfig("stick", 100, 100, 80_000, "0.00", 5, 100, List.of(), 60).buyingOff());
-    assertFalse(new ClaimsConfig("stick", 100, 100, 80_000, "0.5", 5, 100, List.of(), 60).buyingOff());
-    ClaimsConfig noClaims = new ClaimsConfig("stick", 100, 100, 80_000, "1", 5, 100, List.of(world.getKey().toString()), 60);
+    assertTrue(new ClaimsConfig("stick", 100, 100, 80_000, "0.00", 5, 100, List.of(), 60, ClaimsConfig.Flags.DEFAULTS, true).buyingOff());
+    assertFalse(new ClaimsConfig("stick", 100, 100, 80_000, "0.5", 5, 100, List.of(), 60, ClaimsConfig.Flags.DEFAULTS, true).buyingOff());
+    ClaimsConfig noClaims = new ClaimsConfig("stick", 100, 100, 80_000, "1", 5, 100, List.of(world.getKey().toString()), 60, ClaimsConfig.Flags.DEFAULTS, true);
     assertTrue(noClaims.claimsOff(world));
     assertFalse(ClaimsConfig.DEFAULTS.claimsOff(world));
+  }
+
+  @Test
+  void namesAndFlagsSurviveARestartAndSubclaimsUseTheirClaimsFlags() {
+    Claims claims = claims(storage);
+    Region home = claim(claims, ALEX, 0, 0, 9, 9, 1_000).region();
+    Region barn = claims.subdivide(home.id(), 1, 1, 3, 3, CONSOLE, "test").region();
+    assertTrue(claims.rename(home.id(), "Alex's Farm", CONSOLE, "/claim name Alex's Farm").isPresent());
+    assertTrue(claims.rename(barn.id(), "Barn", CONSOLE, "test").isPresent());
+    assertTrue(claims.setFlag(home.id(), Claims.Flag.PVP, false, CONSOLE, "/claim flag pvp off").isPresent());
+    assertTrue(claims.setFlag(home.id(), Claims.Flag.FIRE, true, CONSOLE, "test").isPresent());
+    assertTrue(claims.setFlag(barn.id(), Claims.Flag.PVP, true, CONSOLE, "test").isEmpty(), "a subclaim has no flags of its own");
+    assertThrows(IllegalArgumentException.class, () -> claims.rename(home.id(), " starts with a space", CONSOLE, "test"));
+    claims.flush().join();
+
+    Claims restarted = claims(storage);
+    assertEquals("Alex's Farm", restarted.claimName(home.id()));
+    assertEquals("Barn", restarted.claimName(barn.id()));
+    Region loaded = restarted.byId(home.id()).orElseThrow();
+    assertFalse(restarted.flag(loaded, Claims.Flag.PVP));
+    assertFalse(restarted.flag(restarted.byId(barn.id()).orElseThrow(), Claims.Flag.PVP), "the barn follows the farm");
+    assertTrue(restarted.flag(loaded, Claims.Flag.FIRE));
+    assertTrue(restarted.flag(loaded, Claims.Flag.MOBS), "the server default");
+    assertFalse(restarted.flag(loaded, Claims.Flag.EXPLOSIONS), "the server default");
+    assertEquals(Boolean.FALSE, restarted.flagSet(home.id(), Claims.Flag.PVP));
+    assertNull(restarted.flagSet(home.id(), Claims.Flag.MOBS));
+
+    restarted.setFlag(home.id(), Claims.Flag.PVP, null, CONSOLE, "/claim flag pvp default");
+    restarted.rename(home.id(), null, CONSOLE, "/claim name off");
+    restarted.flush().join();
+    Claims again = claims(storage);
+    assertNull(again.claimName(home.id()));
+    assertNull(again.flagSet(home.id(), Claims.Flag.PVP));
+    assertTrue(again.flag(again.byId(home.id()).orElseThrow(), Claims.Flag.PVP));
+    assertEquals(Boolean.TRUE, again.flagSet(home.id(), Claims.Flag.FIRE));
+  }
+
+  @Test
+  void flagsAreStoredAsTextAndNamesAreChecked() {
+    Map<Claims.Flag, Boolean> flags = Map.of(Claims.Flag.PVP, false, Claims.Flag.FIRE, true);
+    assertEquals(flags, Claims.flags(Claims.flagsText(new java.util.EnumMap<>(flags))));
+    assertEquals("pvp=off,fire=on", Claims.flagsText(new java.util.EnumMap<>(flags)));
+    assertEquals(Map.of(Claims.Flag.MOBS, true), Claims.flags("mobs=on,floods=off,junk"), "unknown flags are skipped");
+    assertEquals(Map.of(), Claims.flags(null));
+    for (String ok : List.of("Spawn", "Alex's Farm", "B&B", "1st base", "Église", "a")) {
+      assertTrue(Claims.CLAIM_NAME.matcher(ok).matches(), ok);
+    }
+    for (String bad : List.of("", " Spawn", "<red>Spawn", "§cSpawn", "x".repeat(33), "name\nnext")) {
+      assertFalse(Claims.CLAIM_NAME.matcher(bad).matches(), bad);
+    }
   }
 }

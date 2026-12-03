@@ -268,10 +268,12 @@ final class ClaimTool implements Listener {
     boolean mine = here.owner().equals(player.getUniqueId());
     var trust = claims.trustOf(player.getUniqueId(), here);
     String kind = here.subclaim() ? (mine ? (here.restricted() ? "sub-mine-restricted" : "sub-mine") : "sub-other") : mine ? "mine" : "other";
-    return Component.translatable("w-claims.here." + kind, Argument.string("owner", owner(here)),
+    Component about = Component.translatable("w-claims.here." + kind, Argument.string("owner", owner(here)),
         Argument.numeric("width", here.width()), Argument.numeric("length", here.length()), Argument.numeric("area", here.area()),
         Argument.component("trust", trust == null ? Component.translatable("w-claims.trust.none")
             : Component.translatable("w-claims.trust." + Claims.name(trust))));
+    String name = claims.claimName(here.id());
+    return name == null ? about : Component.translatable("w-claims.here.named", Argument.string("name", name), Argument.component("about", about));
   }
 
   /** A here line as a chat message, with the prefix the claim menu leaves out. */
