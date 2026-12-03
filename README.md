@@ -1,11 +1,11 @@
 # W
 
-W is a set of tools for running a Minecraft SMP on Paper and Folia. This is the first preview, `0.1.0`, with the WDoctor command-line jar at `0.1.2`.
+W is a set of tools for running a Minecraft SMP on Paper and Folia. WPlugins is at `0.2.0` and the WDoctor command-line jar at `0.1.2`.
 
 | Part | What it does | Folder | Licence |
 |---|---|---|---|
 | WDoctor | Scans your plugin jars against a Paper server you plan to move to, and tells you which plugin and which dependency are behind a problem. Ships as a command-line jar and a server plugin. | [`w-doctor/`](w-doctor/) | Apache-2.0; the bundled knowledge-base data has its own [terms](w-doctor/KB-TERMS.md) |
-| WPlugins | Economy, land claims, server rules and basic teleport commands in one plugin jar. | [`starter/`](starter/) | GPL-3.0-only with a [section 7 permission](starter/LICENSE-EXCEPTION.md); `w-api` is Apache-2.0 |
+| WPlugins | Economy, land claims with flags, server rules, homes and teleports, chat, kits and staff tools in one plugin jar, set up from one dialog. | [`starter/`](starter/) | GPL-3.0-only with a [section 7 permission](starter/LICENSE-EXCEPTION.md); `w-api` is Apache-2.0 |
 | WStacks | Locks a server's inputs by hash and builds the same server folder from them every time. Includes Economy, Lifesteal and Cozy SMP templates. | [`w-stacks/`](w-stacks/) | Apache-2.0 |
 | WStudio | A local web workbench for reading WDoctor reports and previewing or reverting WPlugins config changes. | Release download only | Free to use, source not published |
 
@@ -43,4 +43,4 @@ The jars land in `starter/w-plugins/build/libs/`, `w-doctor/w-doctor-cli/build/l
 
 ## Status
 
-This is a preview. Expect rough edges, and back up before you try anything. Bug reports are welcome in Issues.
+W is in beta. Expect rough edges, and back up before you try anything. Bug reports are welcome in Issues.
