@@ -31,4 +31,9 @@ public class WEssentialsPlugin extends JavaPlugin {
   EssentialsStore store() { return module.store(); }
   Teleporter teleporter() { return module.teleporter(); }
   TpaManager tpa() { return module.tpa(); }
+  Profiles profiles() { return module.profiles(); }
+  Presence presence() { return module.presence(); }
+  Kits kits() { return module.kits(); }
+  void clock(java.util.function.LongSupplier clock) { module.clock = clock; }
+  Staff staff() { return module.staff(); }
 }

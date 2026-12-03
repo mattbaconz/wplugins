@@ -69,7 +69,9 @@ final class EssentialsCommands {
     SuggestionProvider<CommandSourceStack> otherPlayers = (ctx, builder) -> {
       String self = ctx.getSource().getSender().getName();
       String rem = builder.getRemainingLowerCase();
+      CommandSender sender = ctx.getSource().getSender();
       for (Player online : Bukkit.getOnlinePlayers()) {
+        if (sender instanceof Player viewer && !viewer.canSee(online)) continue;
         if (!online.getName().equalsIgnoreCase(self) && online.getName().toLowerCase(Locale.ROOT).startsWith(rem)) {
           builder.suggest(online.getName());
         }
@@ -367,7 +369,7 @@ final class EssentialsCommands {
   private int sendTpa(CommandSender sender, String targetName, boolean here) {
     Player p = player(sender);
     if (p == null) return Command.SINGLE_SUCCESS;
-    Player target = Bukkit.getPlayerExact(targetName);
+    Player target = Messaging.visible(p, targetName);
     if (target == null) {
       say.no(p, Component.translatable("w-essentials.tpa.offline", Argument.string("player", targetName)));
       return Command.SINGLE_SUCCESS;

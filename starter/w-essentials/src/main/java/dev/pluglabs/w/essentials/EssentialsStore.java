@@ -56,6 +56,28 @@ final class EssentialsStore {
         z REAL NOT NULL,
         yaw REAL NOT NULL,
         pitch REAL NOT NULL) WITHOUT ROWID;
+      """, """
+      CREATE TABLE w_essentials_profiles (
+        player_uuid TEXT PRIMARY KEY,
+        nick TEXT,
+        social_spy INTEGER NOT NULL DEFAULT 0,
+        vanished INTEGER NOT NULL DEFAULT 0,
+        muted_until INTEGER NOT NULL DEFAULT 0,
+        mute_reason TEXT) WITHOUT ROWID;
+      CREATE TABLE w_essentials_ignores (
+        player_uuid TEXT NOT NULL,
+        ignored_uuid TEXT NOT NULL,
+        PRIMARY KEY (player_uuid, ignored_uuid)) WITHOUT ROWID;
+      CREATE TABLE w_essentials_kits (
+        name TEXT PRIMARY KEY,
+        items BLOB NOT NULL,
+        cooldown_seconds INTEGER NOT NULL,
+        restricted INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+      CREATE TABLE w_essentials_kit_uses (
+        player_uuid TEXT NOT NULL,
+        kit TEXT NOT NULL,
+        used_at INTEGER NOT NULL,
+        PRIMARY KEY (player_uuid, kit)) WITHOUT ROWID;
       """);
 
   record SavedLoc(UUID worldUuid, String worldKey, double x, double y, double z, float yaw, float pitch) {
@@ -81,21 +103,32 @@ final class EssentialsStore {
   private final Map<UUID, Map<String, SavedLoc>> homes = new ConcurrentHashMap<>();
   private final Map<String, SavedLoc> warps = new ConcurrentHashMap<>();
   private volatile SavedLoc spawn;
+  private final CompletableFuture<Void> migrated;
   private final CompletableFuture<Void> ready;
 
   EssentialsStore(WStorage storage, JournalService journal) {
     this.storage = storage;
     this.journal = journal;
     if (storage != null) {
-      this.ready = storage.migrate(EssentialsModule.MODULE_NAME, MIGRATIONS)
-          .thenCompose(v -> loadAll());
+      this.migrated = storage.migrate(EssentialsModule.MODULE_NAME, MIGRATIONS).thenApply(n -> null);
+      this.ready = migrated.thenCompose(v -> loadAll());
     } else {
-      this.ready = CompletableFuture.completedFuture(null);
+      this.migrated = CompletableFuture.completedFuture(null);
+      this.ready = migrated;
     }
   }
 
   CompletableFuture<Void> ready() {
     return ready;
+  }
+
+  /** Completes once this module's tables exist, for {@link Profiles} and {@link Kits} to load. */
+  CompletableFuture<Void> migrated() {
+    return migrated;
+  }
+
+  WStorage storage() {
+    return storage;
   }
 
   private CompletableFuture<Void> loadAll() {
@@ -282,9 +315,40 @@ final class EssentialsStore {
     ps.setFloat(col + 6, loc.pitch());
   }
 
-  private void record(String type, Actor actor, Actor subject, String cause, String afterJson) {
+  /** A flat JSON object from alternating keys and values; null values are skipped. */
+  static String json(String... keysAndValues) {
+    StringBuilder out = new StringBuilder("{");
+    for (int i = 0; i + 1 < keysAndValues.length; i += 2) {
+      if (keysAndValues[i + 1] == null) continue;
+      if (out.length() > 1) out.append(',');
+      out.append(quote(keysAndValues[i])).append(':').append(quote(keysAndValues[i + 1]));
+    }
+    return out.append('}').toString();
+  }
+
+  private static String quote(String s) {
+    StringBuilder out = new StringBuilder("\"");
+    for (char ch : s.toCharArray()) {
+      switch (ch) {
+        case '"' -> out.append("\\\"");
+        case '\\' -> out.append("\\\\");
+        case '\n' -> out.append("\\n");
+        default -> {
+          if (ch < 0x20) out.append(String.format("\\u%04x", (int) ch));
+          else out.append(ch);
+        }
+      }
+    }
+    return out.append('"').toString();
+  }
+
+  void record(String type, Actor actor, Actor subject, String cause, String afterJson) {
+    record(type, actor, subject, cause, null, afterJson);
+  }
+
+  void record(String type, Actor actor, Actor subject, String cause, String beforeJson, String afterJson) {
     if (journal != null) {
-      journal.record(EssentialsModule.MODULE_NAME, new JournalEvent(type, actor, subject, cause, null, afterJson));
+      journal.record(EssentialsModule.MODULE_NAME, new JournalEvent(type, actor, subject, cause, beforeJson, afterJson));
     }
   }
 }

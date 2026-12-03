@@ -32,3 +32,96 @@ permissions:
   w.essentials.admin:
     description: Set/delete warps, set spawn, and import EssentialsX data.
     default: op
+  w.essentials.msg:
+    description: Use /msg and /r.
+    default: true
+  w.essentials.ignore:
+    description: Use /ignore.
+    default: true
+  w.essentials.ignore.exempt:
+    description: Can't be ignored, and still reaches players who ignore you.
+    default: op
+  w.essentials.socialspy:
+    description: Use /socialspy to read other players' private messages.
+    default: op
+  w.essentials.afk:
+    description: Use /afk.
+    default: true
+  w.essentials.afk.kick-exempt:
+    description: Never kicked for being AFK.
+    default: op
+  w.essentials.seen:
+    description: Use /seen.
+    default: true
+  w.essentials.nick:
+    description: Set your own nickname with /nick.
+    default: true
+  w.essentials.nick.color:
+    description: Use MiniMessage colours, gradients and styles in nicknames.
+    default: op
+  w.essentials.nick.others:
+    description: Set other players' nicknames.
+    default: op
+  w.essentials.kit:
+    description: List and claim public kits with /kit.
+    default: true
+  w.essentials.kit.give:
+    description: Give any kit to a player with /kit <name> <player>, ignoring cooldowns.
+    default: op
+  w.essentials.kit.admin:
+    description: Create and delete kits with /createkit and /delkit.
+    default: op
+  w.essentials.fly:
+    description: Toggle your own flight.
+    default: op
+  w.essentials.fly.others:
+    description: Toggle other players' flight.
+    default: op
+  w.essentials.heal:
+    description: Heal yourself.
+    default: op
+  w.essentials.heal.others:
+    description: Heal other players.
+    default: op
+  w.essentials.feed:
+    description: Feed yourself.
+    default: op
+  w.essentials.feed.others:
+    description: Feed other players.
+    default: op
+  w.essentials.gamemode:
+    description: Change your game mode with /gm, /gmc, /gms, /gma and /gmsp.
+    default: op
+  w.essentials.gamemode.others:
+    description: Change other players' game modes.
+    default: op
+  w.essentials.vanish:
+    description: Vanish with /vanish.
+    default: op
+  w.essentials.vanish.others:
+    description: Vanish other players.
+    default: op
+  w.essentials.vanish.see:
+    description: See vanished players.
+    default: op
+  w.essentials.invsee:
+    description: View a player's inventory or ender chest with /invsee.
+    default: op
+  w.essentials.invsee.modify:
+    description: Move items in inventories opened with /invsee.
+    default: op
+  w.essentials.mute:
+    description: Use /mute and /unmute.
+    default: op
+  w.essentials.kick:
+    description: Use /kick.
+    default: op
+  w.essentials.ban:
+    description: Use /ban, /tempban and /unban.
+    default: op
+  w.essentials.staff.exempt:
+    description: Can't be muted, kicked or banned by other players.
+    default: op
+  w.essentials.staff.notify:
+    description: See staff actions such as mutes, kicks and bans.
+    default: op

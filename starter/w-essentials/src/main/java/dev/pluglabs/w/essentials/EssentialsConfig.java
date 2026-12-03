@@ -12,7 +12,13 @@ public record EssentialsConfig(
     @Doc("Folia-safe async random teleport (/rtp).") Rtp rtp,
     @Doc("Return to previous location or death point (/back).") Back back,
     @Doc("Optional clean MiniMessage chat format (disabled by default so dedicated chat plugins stay untouched).")
-    Chat chat) {
+    Chat chat,
+    @Doc("Private messages (/msg, /r), /ignore and staff /socialspy.") Messaging messaging,
+    @Doc("Nicknames (/nick). Colours and gradients need w.essentials.nick.color.") Nick nick,
+    @Doc("Kits saved in game with /createkit, claimed with /kit, plus the first-join starter kit.") Kits kits,
+    @Doc("AFK status (/afk), auto-AFK and the optional AFK kick.") Afk afk,
+    @Doc("Staff tools: /fly, /heal, /feed, /gm, /vanish, /invsee, /mute, /kick, /ban, /tempban, /unban. Every action goes to the journal.")
+    Staff staff) {
 
   public static final EssentialsConfig DEFAULTS = new EssentialsConfig(
       new Homes(true, 3, 0, 5),
@@ -21,7 +27,12 @@ public record EssentialsConfig(
       new Tpa(true, 60, 0, 5),
       new Rtp(true, 200, 3000, 0, 120, 24),
       new Back(true, true, 0, 10),
-      new Chat(false, "<white><player></white><gray>:</gray> <message>"));
+      new Chat(false, "<white><player></white><gray>:</gray> <message>"),
+      new Messaging(true),
+      new Nick(true, 16, true),
+      new Kits(true, "starter"),
+      new Afk(true, 300, 0, true),
+      new Staff(true));
 
   public record Homes(
       @Doc("Enable player homes.") boolean enabled,
@@ -88,4 +99,29 @@ public record EssentialsConfig(
   public record Chat(
       @Doc("Format chat using the MiniMessage template below. Off by default.") boolean enabled,
       @Doc("Chat template (<player> and <message> tags).") String format) {}
+
+  public record Messaging(
+      @Doc("Enable /msg, /r, /ignore and /socialspy.") boolean enabled) {}
+
+  public record Nick(
+      @Doc("Enable /nick.") boolean enabled,
+      @Doc("Longest nickname in visible characters (colour tags don't count).")
+      @Range(min = 3, max = 32) int maxLength,
+      @Doc("Show nicknames in the tab list too.") boolean tabList) {}
+
+  public record Kits(
+      @Doc("Enable /kit.") boolean enabled,
+      @Doc("Kit given to brand-new players on their first join. Create it with /createkit starter. Blank = none.")
+      String starterKit) {}
+
+  public record Afk(
+      @Doc("Enable /afk and AFK status.") boolean enabled,
+      @Doc("Seconds without moving, chatting or running a command before a player is marked AFK (0 = only /afk).")
+      @Range(min = 0, max = 86_400) int autoAfkSeconds,
+      @Doc("Kick players who stay AFK this many seconds (0 = never). w.essentials.afk.kick-exempt skips it.")
+      @Range(min = 0, max = 86_400) int kickAfterSeconds,
+      @Doc("Tell the server when someone goes AFK or comes back.") boolean broadcast) {}
+
+  public record Staff(
+      @Doc("Enable the staff commands.") boolean enabled) {}
 }
