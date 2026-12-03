@@ -11,6 +11,7 @@ import dev.pluglabs.w.api.JournalService;
 import dev.pluglabs.w.api.LedgerService;
 import dev.pluglabs.w.api.RegionService;
 import dev.pluglabs.w.api.WKernel;
+import dev.pluglabs.w.claims.ClaimsConfig;
 import dev.pluglabs.w.kernel.studio.StudioBridge;
 import dev.pluglabs.w.kernel.studio.StudioHttpServer;
 import dev.pluglabs.w.kernel.text.Messages;
@@ -21,7 +22,9 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
@@ -151,6 +154,64 @@ class WPluginsTest {
     }
   }
 
+  @Test
+  void setupWritesAServerStyleIntoEveryModuleAndRemindsOpsUntilOneIsPicked() throws Exception {
+    ServerMock server = MockBukkit.mock();
+    server.addSimpleWorld("world");
+    WPluginsPlugin bundle = MockBukkit.load(WPluginsPlugin.class);
+    PlayerMock owner = server.addPlayer("Owner");
+    owner.setOp(true);
+    server.getPluginManager().callEvent(new PlayerJoinEvent(owner, Component.empty())); // join again as an op
+    PlayerMock alex = server.addPlayer("Alex");
+    server.getScheduler().performTicks(45);
+    assertTrue(Messages.plain(owner.nextComponentMessage()).contains("New server? Pick a server style"));
+    assertNull(alex.nextComponentMessage(), "only ops get the reminder");
+
+    server.dispatchCommand(alex, "wplugins setup lifesteal");
+    server.dispatchCommand(owner, "wplugins setup lifesteal");
+    Component[] reply = new Component[1];
+    await(server, () -> (reply[0] = owner.nextComponentMessage()) != null);
+    assertEquals("WPlugins » Lifesteal is set up. The new settings are live.", Messages.plain(reply[0]));
+    assertEquals("▸ New players get the starter kit: hold the items and run /createkit starter if you haven't yet.",
+        Messages.plain(owner.nextComponentMessage()));
+
+    assertTrue(bundle.rulesModule().config().get().lifesteal().enabled());
+    assertEquals("0", bundle.economyModule().config().get().startingBalance());
+    ClaimsConfig claims = bundle.claimsModule().config().get();
+    assertEquals(150, claims.startingBlocks());
+    assertEquals(new ClaimsConfig.Rule(true, false), claims.flags().pvp(), "PvP on in claims and owners can't turn it off");
+    assertEquals(ClaimsConfig.DEFAULTS.flags().mobs(), claims.flags().mobs(), "other flags are kept");
+    assertEquals(ClaimsConfig.DEFAULTS.tool(), claims.tool(), "other claim settings are kept");
+    assertEquals(2, bundle.essentialsModule().config().get().homes().defaultMax());
+    Path root = bundle.getDataFolder().toPath();
+    assertTrue(Files.readString(root.resolve("claims/config.yml")).contains("starting-blocks: 150"));
+    assertEquals("lifesteal", Files.readString(root.resolve("setup-done.txt")).strip());
+    List<JournalService.Entry> journaled = bundle.journal().recent("kernel.setup", owner.getUniqueId(), 5).join();
+    assertEquals(1, journaled.size(), "Alex had no permission, so only the owner's setup ran");
+    assertEquals("{\"preset\":\"lifesteal\"}", journaled.getFirst().event().after());
+
+    PlayerMock admin = server.addPlayer("Admin");
+    admin.setOp(true);
+    server.getPluginManager().callEvent(new PlayerJoinEvent(admin, Component.empty()));
+    server.getScheduler().performTicks(45);
+    assertNull(admin.nextComponentMessage(), "no reminder once a style is picked");
+  }
+
+  /**
+   * MockBukkit starts Paper async tasks on a tick, so tick until {@code done} holds. Not
+   * waitAsyncTasksFinished: the Kernel's daily journal prune is a repeating async task, so it never returns.
+   */
+  static void await(ServerMock server, BooleanSupplier done) throws InterruptedException {
+    long end = System.nanoTime() + 5_000_000_000L;
+    while (!done.getAsBoolean()) {
+      if (System.nanoTime() > end) {
+        throw new AssertionError("timed out");
+      }
+      server.getScheduler().performOneTick();
+      Thread.sleep(10);
+    }
+  }
+
   /** Test-only bundle subclass that boots with Economy, Rules and Essentials turned off. */
   public static class ClaimsOnlyBundle extends WPluginsPlugin {
     @Override
@@ -161,7 +222,7 @@ class WPluginsTest {
   }
 
   @Test
-  void disabledModulesDoNotRegisterServices() {
+  void disabledModulesDoNotRegisterServices() throws Exception {
     ServerMock server = MockBukkit.mock();
     server.addSimpleWorld("world");
     WPluginsPlugin bundle = MockBukkit.load(ClaimsOnlyBundle.class);
@@ -174,5 +235,11 @@ class WPluginsTest {
     assertNull(server.getServicesManager().load(LedgerService.class));
     assertNotNull(server.getServicesManager().load(RegionService.class));
     assertNotNull(server.getServicesManager().load(GroupService.class));
+
+    // Setup writes only the modules that are on.
+    server.dispatchCommand(server.getConsoleSender(), "wplugins setup cozy");
+    await(server, () -> bundle.claimsModule().config().get().startingBlocks() == 1_000);
+    assertEquals(new ClaimsConfig.Rule(false, false), bundle.claimsModule().config().get().flags().pvp());
+    assertFalse(Files.exists(bundle.getDataFolder().toPath().resolve("rules/config.yml")));
   }
 }

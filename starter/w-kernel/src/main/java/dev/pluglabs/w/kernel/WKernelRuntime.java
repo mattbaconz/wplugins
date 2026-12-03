@@ -3,6 +3,7 @@ package dev.pluglabs.w.kernel;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.pluglabs.w.api.ConfigService;
@@ -91,6 +92,7 @@ public final class WKernelRuntime<C extends Record> implements WKernel, Listener
   private StudioBridge studioBridge;
   private StudioHttpServer studioHttp;
   private final List<Runnable> unhooks = new ArrayList<>();
+  private final List<LiteralArgumentBuilder<CommandSourceStack>> subcommands = new ArrayList<>();
 
   public WKernelRuntime(JavaPlugin host, String kernelModuleName, C defaultConfig,
       Function<C, DebugGuard.Mode> guardMode, ToIntFunction<C> keepDays) {
@@ -161,6 +163,11 @@ public final class WKernelRuntime<C extends Record> implements WKernel, Listener
     if (messages != null) {
       messages.close();
     }
+  }
+
+  /** Adds a {@code /wplugins} subcommand. Call it from {@code onEnable}, before commands register. */
+  public void addSubcommand(LiteralArgumentBuilder<CommandSourceStack> subcommand) {
+    subcommands.add(subcommand);
   }
 
   public C hostConfig() {
@@ -305,14 +312,15 @@ public final class WKernelRuntime<C extends Record> implements WKernel, Listener
                 .executes(ctx -> studioServe(ctx.getSource().getSender(), IntegerArgumentType.getInteger(ctx, "port")))))
         .then(Commands.literal("stop").executes(this::studioStop));
 
-    return Commands.literal("wplugins")
+    var root = Commands.literal("wplugins")
         .requires(permission("w.kernel.version"))
         .executes(this::version)
         .then(Commands.literal("version").executes(this::version))
         .then(Commands.literal("modules").requires(permission("w.kernel.modules")).executes(this::modules))
         .then(Commands.literal("reload").requires(permission("w.kernel.reload")).executes(this::reload))
-        .then(studio)
-        .build();
+        .then(studio);
+    subcommands.forEach(root::then);
+    return root.build();
   }
 
   private int studioExport(CommandContext<CommandSourceStack> ctx) {

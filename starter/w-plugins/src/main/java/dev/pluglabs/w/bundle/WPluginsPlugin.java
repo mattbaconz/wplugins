@@ -72,6 +72,9 @@ public class WPluginsPlugin extends JavaPlugin implements WKernel {
         essentials = mod;
       }
     }
+    Setup setup = new Setup(this);
+    runtime.addSubcommand(setup.command());
+    getServer().getPluginManager().registerEvents(setup, this);
   }
 
   @Override

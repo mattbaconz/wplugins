@@ -51,6 +51,9 @@ permissions:
   w.kernel.reload:
     description: Reload WPlugins configs and lang files.
     default: op
+  w.kernel.setup:
+    description: Pick a server style with /wplugins setup, and get the reminder on join until one is picked.
+    default: op
   w.kernel.studio:
     description: Export Studio snapshots, preview/apply/rollback patches, and toggle the loopback Studio bridge.
     default: op
