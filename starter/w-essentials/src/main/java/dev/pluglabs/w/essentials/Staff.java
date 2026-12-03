@@ -7,6 +7,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.pluglabs.w.api.JournalEvent.Actor;
 import dev.pluglabs.w.api.WScheduler;
+import com.destroystokyo.paper.profile.PlayerProfile;
 import io.papermc.paper.ban.BanListType;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -25,6 +26,7 @@ import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.translation.GlobalTranslator;
+import org.bukkit.BanEntry;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.OfflinePlayer;
@@ -39,6 +41,7 @@ import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -522,6 +525,19 @@ final class Staff implements Listener {
 
   // ---- kick and bans ----
 
+  /** A banned player who tries to join sees W's ban screen, with the time left, instead of vanilla's. */
+  @EventHandler(priority = EventPriority.HIGH)
+  void onPreLogin(AsyncPlayerPreLoginEvent event) {
+    if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED || !config.get().staff().enabled()
+        || !Bukkit.getOfflinePlayer(event.getUniqueId()).isBanned()) return;
+    BanEntry<PlayerProfile> ban = Bukkit.getBanList(BanListType.PROFILE).getBanEntry(event.getPlayerProfile());
+    long now = clock.getAsLong();
+    if (ban == null || ban.getExpiration() != null && ban.getExpiration().getTime() <= now) return;
+    long until = ban.getExpiration() == null ? Long.MAX_VALUE : ban.getExpiration().getTime();
+    event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, GlobalTranslator.render(
+        Component.translatable("w-essentials.ban.screen", until(until, now), reason(ban.getReason())), Locale.US));
+  }
+
   private void disconnect(Player target, Component screen) {
     Threads.onThreadOf(scheduler, target, () -> target.kick(GlobalTranslator.render(screen, target.locale())));
   }
@@ -556,10 +572,15 @@ final class Staff implements Listener {
     if (target == null || refused(sender, target)) return Command.SINGLE_SUCCESS;
     long now = clock.getAsLong();
     long until = seconds == 0 ? Long.MAX_VALUE : now + seconds * 1000;
-    if (seconds == 0) target.ban(reason, (Instant) null, sender.getName());
-    else target.ban(reason, Duration.ofSeconds(seconds), sender.getName());
+    Instant expires = seconds == 0 ? null : Instant.ofEpochMilli(until);
     Player online = target.getPlayer();
-    if (online != null) disconnect(online, Component.translatable("w-essentials.ban.screen", until(until, now), reason(reason)));
+    if (online == null) {
+      target.ban(reason, expires, sender.getName());
+    } else {
+      // Paper's own kick would show only the bare reason; W kicks with its ban screen instead.
+      online.ban(reason, expires, sender.getName(), false);
+      disconnect(online, Component.translatable("w-essentials.ban.screen", until(until, now), reason(reason)));
+    }
     notifyStaff(sender, Component.translatable("w-essentials.ban.done", Argument.string("actor", sender.getName()),
         Argument.string("player", name(target)), until(until, now), reason(reason)));
     journal(seconds == 0 ? "ban" : "tempban", sender, target, ("/" + (seconds == 0 ? "ban " : "tempban ") + name(target)

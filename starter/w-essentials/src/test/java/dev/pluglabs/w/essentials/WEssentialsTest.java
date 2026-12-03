@@ -340,7 +340,7 @@ class WEssentialsTest {
 
     now.addAndGet(90_000);
     assertTrue(bob.performCommand("seen Alex"));
-    assertEquals("Alex is online (AFK for 1m).", said(bob));
+    assertEquals("Alex is online (AFK for 1m 30s).", said(bob));
 
     alex.simulatePlayerMove(alex.getLocation().clone().add(1, 0, 0));
     assertEquals("Alex is no longer AFK.", said(bob));
@@ -534,5 +534,13 @@ class WEssentialsTest {
     assertEquals("Alex kicked Bob. Reason: griefing the spawn", said(alex));
     assertFalse(bob.isOnline());
     assertEquals(List.of("essentials.staff.kick"), journal("essentials.staff"));
+  }
+
+  @Test
+  void countdownsShowSecondsUnderAnHour() {
+    assertEquals("4m 59s", Durations.format(299));
+    assertEquals("5m", Durations.format(300));
+    assertEquals("45s", Durations.format(45));
+    assertEquals("1h 1m", Durations.format(3_661));
   }
 }

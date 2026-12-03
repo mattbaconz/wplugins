@@ -44,7 +44,8 @@ final class Durations {
     int minutes = d.toMinutesPart();
     if (days > 0) return hours > 0 ? days + "d " + hours + "h" : days + "d";
     if (hours > 0) return minutes > 0 ? hours + "h " + minutes + "m" : hours + "h";
-    if (minutes > 0) return minutes + "m";
-    return d.toSecondsPart() + "s";
+    int secs = d.toSecondsPart();
+    if (minutes > 0) return secs > 0 ? minutes + "m " + secs + "s" : minutes + "m";
+    return secs + "s";
   }
 }
