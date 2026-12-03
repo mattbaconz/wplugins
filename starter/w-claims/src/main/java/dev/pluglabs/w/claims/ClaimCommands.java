@@ -95,7 +95,7 @@ final class ClaimCommands {
     this.inactive = inactive;
     this.log = log;
     this.sounds = sounds;
-    this.menu = new ClaimMenu(claims, tool);
+    this.menu = new ClaimMenu(claims, tool, scheduler);
   }
 
   // Brigadier

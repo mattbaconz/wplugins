@@ -537,6 +537,17 @@ class WEssentialsTest {
   }
 
   @Test
+  @SuppressWarnings("deprecation")
+  void invseeNamesTheWindowAfterThePlayer() {
+    alex.addAttachment(plugin, "w.essentials.invsee", true);
+    assertTrue(alex.performCommand("invsee Bob"));
+    assertEquals("Bob's inventory", alex.getOpenInventory().getTitle());
+    alex.closeInventory();
+    assertTrue(alex.performCommand("invsee Bob ender"));
+    assertEquals("Bob's ender chest", alex.getOpenInventory().getTitle());
+  }
+
+  @Test
   void countdownsShowSecondsUnderAnHour() {
     assertEquals("4m 59s", Durations.format(299));
     assertEquals("5m", Durations.format(300));

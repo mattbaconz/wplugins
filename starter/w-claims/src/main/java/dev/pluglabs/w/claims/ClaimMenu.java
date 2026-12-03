@@ -2,6 +2,7 @@ package dev.pluglabs.w.claims;
 
 import dev.pluglabs.w.api.RegionService.Region;
 import dev.pluglabs.w.api.RegionService.Trust;
+import dev.pluglabs.w.api.WScheduler;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
@@ -14,7 +15,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.translation.GlobalTranslator;
@@ -24,7 +27,8 @@ import org.bukkit.entity.Player;
  * {@code /claim menu}: what the player can do in the claim they stand in, as buttons. It is a vanilla
  * dialog, which Geyser shows Bedrock players as a form, and Bedrock players get it from plain
  * {@code /claim}. Every button runs the command a Java player would type, so the menu can never do
- * more than the commands allow, and their answers arrive in chat as usual.
+ * more than the commands allow, and their answers arrive in chat as usual. Flag buttons run theirs
+ * from a callback, as if typed, so the flags can stay on screen with their new state.
  */
 final class ClaimMenu {
 
@@ -34,12 +38,18 @@ final class ClaimMenu {
   /** A button: its label's lang key, and the command it runs once its form, if any, is filled in. */
   record Button(String key, String command, Form form) {}
 
+  /** Flag buttons are rebuilt on every click; these outlive any dialog left open. */
+  private static final ClickCallback.Options FLAG_CLICK =
+      ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).lifetime(ClickCallback.DEFAULT_LIFETIME).build();
+
   private final Claims claims;
   private final ClaimTool tool;
+  private final WScheduler scheduler;
 
-  ClaimMenu(Claims claims, ClaimTool tool) {
+  ClaimMenu(Claims claims, ClaimTool tool, WScheduler scheduler) {
     this.claims = claims;
     this.tool = tool;
+    this.scheduler = scheduler;
   }
 
   /** Whether Floodgate let the player in from Bedrock: it gives them a UUID made from their Xbox id, with nothing in the top half. */
@@ -105,13 +115,7 @@ final class ClaimMenu {
         yield open(form(player, label, b.command(), List.of(DialogInput.text("name", text(player, "w-claims.menu.name-input"))
             .initial(current == null ? "" : current).maxLength(32).build())));
       }
-      case FLAGS -> open(Dialog.create(d -> d.empty()
-          .base(DialogBase.builder(label).body(List.of(DialogBody.plainMessage(text(player, "w-claims.menu.flags-about")))).build())
-          .type(DialogType.multiAction(flagButtons(player, here).stream().map(f -> ActionButton.builder(render(player,
-                  Component.translatable("w-claims.menu.flag", Argument.component("flag", Component.translatable(f.key())),
-                      Argument.component("state", ClaimCommands.state(f.command().endsWith(" off"))))))
-              .width(200).action(DialogAction.staticAction(ClickEvent.runCommand(f.command()))).build()).toList())
-              .columns(1).exitAction(ActionButton.builder(text(player, "w-claims.menu.close")).build()).build())));
+      case FLAGS -> open(flags(player, here));
       case ABANDON -> open(Dialog.create(d -> d.empty()
           .base(DialogBase.builder(label).body(List.of(DialogBody.plainMessage(render(player, Component.translatable(
               here.subclaim() ? "w-claims.menu.remove-subclaim-confirm" : "w-claims.menu.abandon-confirm",
@@ -122,6 +126,46 @@ final class ClaimMenu {
               ActionButton.builder(text(player, "w-claims.menu.cancel")).build()))));
     };
     return ActionButton.builder(label).width(200).action(action).build();
+  }
+
+  /**
+   * The flags of {@code claim}, a button each. On Java a click changes the flag and the server swaps in
+   * this dialog again with the new state, so it stays open; Close asks the server to close it. Geyser
+   * forms close on every click anyway, so Bedrock buttons run the plain command.
+   */
+  Dialog flags(Player player, Region claim) {
+    boolean java = !bedrock(player);
+    List<ActionButton> buttons = flagButtons(player, claim).stream().map(f -> ActionButton.builder(render(player,
+            Component.translatable("w-claims.menu.flag", Argument.component("flag", Component.translatable(f.key())),
+                Argument.component("state", ClaimCommands.state(f.command().endsWith(" off"))))))
+        .width(200).action(java
+            ? DialogAction.customClick((response, audience) -> toggle(audience, f.command(), claim.id()), FLAG_CLICK)
+            : DialogAction.staticAction(ClickEvent.runCommand(f.command())))
+        .build()).toList();
+    ActionButton.Builder close = ActionButton.builder(text(player, "w-claims.menu.close"));
+    DialogBase.Builder base = DialogBase.builder(text(player, "w-claims.menu.flags"))
+        .body(List.of(DialogBody.plainMessage(text(player, "w-claims.menu.flags-about"))));
+    if (java) {
+      base.canCloseWithEscape(true).pause(false).afterAction(DialogBase.DialogAfterAction.NONE);
+      close.action(DialogAction.customClick((response, audience) -> audience.closeDialog(), FLAG_CLICK));
+    }
+    return Dialog.create(d -> d.empty().base(base.build()).type(DialogType.multiAction(buttons).columns(1).exitAction(close.build()).build()));
+  }
+
+  /** A flag button's click: runs its command as the player typing it, then shows the flags again, or closes them once the player has left the claim. */
+  private void toggle(Audience audience, String command, long claim) {
+    if (!(audience instanceof Player player)) {
+      return;
+    }
+    scheduler.runFor(player, () -> {
+      player.performCommand(command.substring(1));
+      Region here = claims.regionAt(player.getLocation()).orElse(null);
+      if (here != null && here.id() == claim && !flagButtons(player, here).isEmpty()) {
+        player.showDialog(flags(player, here));
+      } else {
+        player.closeDialog();
+      }
+    });
   }
 
   /** A form with {@code inputs} whose one button runs {@code template} with what was typed. */

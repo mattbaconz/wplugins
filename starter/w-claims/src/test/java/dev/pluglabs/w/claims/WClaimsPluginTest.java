@@ -935,9 +935,9 @@ class WClaimsPluginTest {
     assertEquals("▸ Fire burns blocks: off (server default)", said(alex));
     alex.performCommand("claim flag pvp on");
     assertEquals("PvP: the server sets this for every claim.", said(alex));
-    assertEquals(List.of("mobs", "explosions", "fire"), new ClaimMenu(plugin.claims(), plugin.tool()).flagButtons(alex, home).stream()
+    assertEquals(List.of("mobs", "explosions", "fire"), new ClaimMenu(plugin.claims(), plugin.tool(), null).flagButtons(alex, home).stream()
         .map(b -> b.key().substring("w-claims.flag.".length())).toList());
-    assertEquals("/claim flag mobs off", new ClaimMenu(plugin.claims(), plugin.tool()).flagButtons(alex, home).getFirst().command());
+    assertEquals("/claim flag mobs off", new ClaimMenu(plugin.claims(), plugin.tool(), null).flagButtons(alex, home).getFirst().command());
 
     alex.addAttachment(plugin, "w.claims.admin", true);
     assertTrue(alex.performCommand("claim flag pvp on"));

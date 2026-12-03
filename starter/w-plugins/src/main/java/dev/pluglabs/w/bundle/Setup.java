@@ -113,8 +113,8 @@ final class Setup implements Listener {
   private Dialog menu(Player player) {
     List<ActionButton> buttons = new ArrayList<>();
     for (Preset preset : PRESETS) {
+      // No tooltip: it covered the buttons below, and the next screen shows what the style changes.
       buttons.add(ActionButton.builder(text(player, "w-kernel.setup." + preset.name()))
-          .tooltip(text(player, "w-kernel.setup." + preset.name() + ".about"))
           .width(200)
           .action(DialogAction.customClick((view, who) -> {
             if (who instanceof Player p && p.hasPermission(PERMISSION)) {

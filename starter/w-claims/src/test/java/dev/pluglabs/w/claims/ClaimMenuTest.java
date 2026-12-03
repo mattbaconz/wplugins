@@ -32,9 +32,9 @@ class ClaimMenuTest {
   void setUp() {
     server = MockBukkit.mock();
     world = server.addSimpleWorld("world");
-    MockBukkit.load(WKernelPlugin.class);
+    WKernelPlugin kernel = MockBukkit.load(WKernelPlugin.class);
     plugin = MockBukkit.load(WClaimsPlugin.class);
-    menu = new ClaimMenu(plugin.claims(), plugin.tool());
+    menu = new ClaimMenu(plugin.claims(), plugin.tool(), kernel.scheduler());
   }
 
   @AfterEach

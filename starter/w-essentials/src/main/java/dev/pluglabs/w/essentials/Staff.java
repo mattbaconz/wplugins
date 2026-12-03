@@ -25,6 +25,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.BanEntry;
 import org.bukkit.Bukkit;
@@ -45,6 +46,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectTypeCategory;
@@ -440,13 +442,23 @@ final class Staff implements Listener {
     boolean readOnly = !viewer.hasPermission(INVSEE_MODIFY);
     // ponytail: opens the live inventory and cancels clicks for read-only viewers. On Folia the
     // target may tick on another region; a snapshot copy is the upgrade if that ever races.
-    viewer.openInventory(ender ? target.getEnderChest() : target.getInventory());
+    InventoryView view = viewer.openInventory(ender ? target.getEnderChest() : target.getInventory());
+    title(view, viewer, ender ? "w-essentials.invsee.ender-title" : "w-essentials.invsee.title", target.getName());
     if (readOnly) readOnlyViewers.add(viewer.getUniqueId());
     say.send(viewer, Component.translatable(readOnly ? "w-essentials.invsee.read-only" : "w-essentials.invsee.open",
         Argument.string("player", target.getName())), "success");
     journal("invsee", sender, target, "/invsee " + target.getName() + (ender ? " ender" : ""), null,
         EssentialsStore.json("ender", Boolean.toString(ender), "modify", Boolean.toString(!readOnly)));
     return Command.SINGLE_SUCCESS;
+  }
+
+  /** Names the window after whose items it shows; vanilla just says "Player". */
+  @SuppressWarnings("deprecation") // Paper has no Component title setter for an open view
+  private static void title(InventoryView view, Player viewer, String key, String player) {
+    if (view != null) {
+      view.setTitle(PlainTextComponentSerializer.plainText().serialize(
+          GlobalTranslator.render(Component.translatable(key, Argument.string("player", player)), viewer.locale())));
+    }
   }
 
   @EventHandler(priority = EventPriority.LOWEST)
