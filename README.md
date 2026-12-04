@@ -1,6 +1,6 @@
 # W
 
-W is a set of tools for running a Minecraft SMP on Paper and Folia. WPlugins is at `0.2.0` and the WDoctor command-line jar at `0.1.2`.
+W is a set of tools for running a Minecraft SMP on Paper and Folia. WPlugins is at `0.2.1` and the WDoctor command-line jar at `0.1.2`.
 
 | Part | What it does | Folder | Licence |
 |---|---|---|---|
