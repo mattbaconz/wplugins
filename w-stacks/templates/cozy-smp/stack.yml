@@ -10,7 +10,7 @@ platform:
   jar: folia-26.2-7.jar
 overlay: overlay
 plugins:
-  - local: ../../../starter/w-plugins/build/libs/WPlugins-0.1.0.jar
+  - local: ../../../starter/w-plugins/build/libs/WPlugins-0.2.1.jar
     as: WPlugins.jar
-  - local: ../../../w-doctor/w-doctor-paper/build/libs/WDoctor-0.1.1.jar
+  - local: ../../../w-doctor/w-doctor-paper/build/libs/WDoctor-0.2.0.jar
     as: WDoctor.jar

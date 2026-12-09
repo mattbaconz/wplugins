@@ -55,7 +55,7 @@ public record KnowledgeBase(
 
     public static KnowledgeBase empty(long serial, String generatedAt) {
         return new KnowledgeBase(CURRENT_FORMAT, serial, generatedAt, DEFAULT_NOTICE,
-                "On 147 plugins for 26.3, 23 of 26 BROKEN calls were confirmed by the developer's next build.",
+                "On 147 plugins for 26.3, 22 of 26 BROKEN calls were confirmed by the developer's next build.",
                 Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 

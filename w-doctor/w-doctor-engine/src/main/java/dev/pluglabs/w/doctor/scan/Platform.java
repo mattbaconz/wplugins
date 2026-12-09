@@ -95,10 +95,7 @@ public final class Platform implements Closeable {
         if (index.isDelta()) {
             throw new IllegalArgumentException("Delta index requires a baseline platform; use fromDeltaIndex()");
         }
-        String lbl = index.build() != null && !index.build().isBlank()
-                ? "Paper " + index.version() + " build " + index.build()
-                : "Paper " + index.version();
-        Platform platform = new Platform(lbl, index, null);
+        Platform platform = new Platform(labelOf(index), index, null);
         if (index.packages() != null) {
             platform.packages.addAll(index.packages());
         }
@@ -121,10 +118,7 @@ public final class Platform implements Closeable {
         if (!deltaIndex.isDelta()) {
             return fromIndex(deltaIndex);
         }
-        String lbl = deltaIndex.build() != null && !deltaIndex.build().isBlank()
-                ? "Paper " + deltaIndex.version() + " build " + deltaIndex.build()
-                : "Paper " + deltaIndex.version();
-        Platform platform = new Platform(lbl, deltaIndex, baseline);
+        Platform platform = new Platform(labelOf(deltaIndex), deltaIndex, baseline);
         platform.packages.addAll(baseline.packages);
         return platform;
     }
@@ -137,6 +131,11 @@ public final class Platform implements Closeable {
             return files.filter(file -> Files.isRegularFile(file) && file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                     .sorted().toList();
         }
+    }
+
+    private static String labelOf(PlatformIndex index) {
+        String build = index.build() != null && !index.build().isBlank() ? " build " + index.build() : "";
+        return "Paper " + index.version() + build + (index.experimental() ? " (experimental)" : "");
     }
 
     private static String label(Path path) throws IOException {
@@ -181,6 +180,9 @@ public final class Platform implements Closeable {
                 if (index.removedClasses() != null && index.removedClasses().contains(className)) {
                     return false;
                 }
+                if (index.classes() != null && index.classes().containsKey(className)) {
+                    return true;
+                }
                 return deltaBaseline != null && deltaBaseline.contains(className);
             }
             return index.classes() != null && index.classes().containsKey(className);
@@ -196,6 +198,8 @@ public final class Platform implements Closeable {
         if (index != null && index.isDelta()) {
             PlatformIndex.RemovedMembers rem = index.removedMembers() == null ? null : index.removedMembers().get(className);
             if (rem != null) return rem.lib();
+            PlatformIndex.ClassSig added = index.classes() == null ? null : index.classes().get(className);
+            if (added != null) return added.lib();
             return deltaBaseline != null && deltaBaseline.isLibraryClass(className);
         }
         return libraryClasses.contains(className);
@@ -222,6 +226,10 @@ public final class Platform implements Closeable {
             if (index.removedClasses() != null && index.removedClasses().contains(className)) {
                 return Optional.empty();
             }
+            Optional<ClassInfo> table = sigInfo(className); // full target table: class gained members or is new
+            if (table.isPresent()) {
+                return table;
+            }
             ClassInfo base = deltaBaseline == null ? null : deltaBaseline.info(className);
             if (base == null) {
                 return Optional.empty();
@@ -239,6 +247,10 @@ public final class Platform implements Closeable {
             return Optional.of(new ClassInfo(base.name(), superName, ifaces,
                     Set.copyOf(methods), Set.copyOf(fields)));
         }
+        return sigInfo(className);
+    }
+
+    private Optional<ClassInfo> sigInfo(String className) {
         PlatformIndex.ClassSig sig = index.classes() == null ? null : index.classes().get(className);
         if (sig == null) {
             return Optional.empty();
@@ -327,13 +339,18 @@ public final class Platform implements Closeable {
 
             @Override
             public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
-                fields.add(name + " " + descriptor);
+                // Private members are invisible to plugin code (IllegalAccessError), matching PlatformIndex.
+                if ((access & Opcodes.ACC_PRIVATE) == 0) {
+                    fields.add(name + " " + descriptor);
+                }
                 return null;
             }
 
             @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-                methods.add(name + " " + descriptor);
+                if ((access & Opcodes.ACC_PRIVATE) == 0) {
+                    methods.add(name + " " + descriptor);
+                }
                 return null;
             }
 

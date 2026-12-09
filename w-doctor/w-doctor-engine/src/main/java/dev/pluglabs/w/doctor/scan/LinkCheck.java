@@ -26,6 +26,7 @@ import org.objectweb.asm.Type;
  */
 public final class LinkCheck {
     private static final int MAX_EVIDENCE = 5;
+    private static final Pattern NMS_CLASS_NAME = Pattern.compile("(?:net\\.minecraft\\.)?((?:[a-z][a-z0-9_]*\\.)+[A-Z][A-Za-z0-9_$]*)");
     private static final Pattern VERSION_NAME = Pattern.compile(
             "^(?:[A-Za-z]+_)?[vV]?(1_\\d{1,2}(?:_\\d{1,2})?|2[6-9](?:_\\d{1,2}){0,2})(?:_R\\d+)?(?:_[A-Za-z]+)?$");
     private static final Pattern VERSION_IN_LABEL = Pattern.compile("(\\d+\\.\\d+(?:\\.\\d+)?)");
@@ -116,6 +117,27 @@ public final class LinkCheck {
             hits.add(hit("LIB_REMOVED", RuleHit.CHECK,
                     "uses %d classes or members from libraries %s shipped and %s dropped or changed, throws if that code runs without checking first",
                     lib, baseline.label(), target.label()));
+        }
+        if (baseline != null) {
+            // Reflection by name (e.g. cloud's needMCClass("commands.synchronization.ArgumentTypeInfos")): bytecode links
+            // can't see it, so match string constants against classes the target removed.
+            List<String> byName = new ArrayList<>();
+            facts.strings.forEach((string, user) -> {
+                Matcher name = NMS_CLASS_NAME.matcher(string);
+                String version = versionOf(user);
+                if (name.matches() && runs(version == null ? "" : version, facts)) {
+                    // Slash form keeps WDoctor from matching its own REFLECTION_NMS check.
+                    String type = "net/minecraft/" + name.group(1).replace('.', '/');
+                    if (!missingClasses.contains(type) && classGone(type)) {
+                        byName.add(type + " (by name, in " + user + ")");
+                    }
+                }
+            });
+            if (!byName.isEmpty()) {
+                hits.add(hit("REFLECTION_REMOVED", RuleHit.CHECK,
+                        "looks up %d Minecraft classes by name that %s has and %s removed, fails if that code runs",
+                        byName, baseline.label(), target.label()));
+            }
         }
         return hits;
     }

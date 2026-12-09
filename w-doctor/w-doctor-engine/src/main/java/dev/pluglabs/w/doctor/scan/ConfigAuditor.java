@@ -18,7 +18,7 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Host JVM check (G6) + Paper 26.4 config-merge (#14304) &amp; upgrade gotcha auditor.
+ * Host JVM check (G6) + Paper 26.4 config migration &amp; upgrade gotcha auditor.
  *
  * <p>Reads only standard Paper/Spigot/Bukkit server config files (never secrets or plugin configs)
  * and flags concrete blockers or migration traps before the owner upgrades.
@@ -54,10 +54,8 @@ public final class ConfigAuditor {
         }
 
         Properties props = readProperties(serverDir.resolve("server.properties"));
-        Map<String, Object> bukkit = readYamlMap(serverDir.resolve("bukkit.yml"));
         Map<String, Object> spigot = readYamlMap(serverDir.resolve("spigot.yml"));
         Map<String, Object> paperGlobal = readYamlMap(serverDir.resolve("config/paper-global.yml"));
-        Map<String, Object> paperWorld = readYamlMap(serverDir.resolve("config/paper-world-defaults.yml"));
 
         // 1. Legacy pre-1.19 paper.yml still sitting in server root.
         if (Files.isRegularFile(serverDir.resolve("paper.yml"))) {
@@ -70,35 +68,18 @@ public final class ConfigAuditor {
                     "Confirm your settings live in config/paper-global.yml and config/paper-world-defaults.yml, then archive and remove paper.yml."));
         }
 
-        // 2. Paper 26.4 config-merge (#14304): bukkit.yml + spigot.yml + paper-*.yml consolidation checks.
-        boolean target264 = isAtLeast(targetVersion, 26, 4);
-        Severity mergeSev = target264 ? Severity.WARN : Severity.INFO;
-
-        if (!spigot.isEmpty() && !paperWorld.isEmpty()) {
-            Map<String, Object> spigotDefault = mapAt(spigot, "world-settings", "default");
-            List<String> overlapping = new ArrayList<>();
-            if (spigotDefault.containsKey("merge-radius") && pathExists(paperWorld, "entities", "behavior")) {
-                overlapping.add("world-settings.default.merge-radius");
-            }
-            if (spigotDefault.containsKey("view-distance") && !isDefault(spigotDefault.get("view-distance"))) {
-                overlapping.add("world-settings.default.view-distance");
-            }
-            if (spigotDefault.containsKey("simulation-distance") && !isDefault(spigotDefault.get("simulation-distance"))) {
-                overlapping.add("world-settings.default.simulation-distance");
-            }
-            if (spigotDefault.containsKey("entity-activation-range")) {
-                overlapping.add("world-settings.default.entity-activation-range");
-            }
-            if (!overlapping.isEmpty()) {
-                findings.add(new ConfigFinding(
-                        mergeSev,
-                        "PAPER_26_4_CONFIG_MERGE_OVERLAP",
-                        "spigot.yml",
-                        String.join(", ", overlapping),
-                        "spigot.yml sets world keys (" + String.join(", ", overlapping)
-                                + ") affected by Paper's 26.4 config consolidation (bukkit.yml + spigot.yml + paper-*.yml).",
-                        "Back up bukkit.yml, spigot.yml and config/ before upgrading to 26.4, and verify world overrides in the merged config."));
-            }
+        // 2. Paper 26.4 migrates bukkit.yml + spigot.yml into config/paper-*.yml on first start (verified on 26.4 build 53:
+        //    values carry over, originals move to config/legacy-backup/*.old).
+        boolean legacyFiles = Files.isRegularFile(serverDir.resolve("bukkit.yml")) || Files.isRegularFile(serverDir.resolve("spigot.yml"));
+        if (isAtLeast(targetVersion, 26, 4) && legacyFiles) {
+            findings.add(new ConfigFinding(
+                    Severity.INFO,
+                    "PAPER_26_4_CONFIG_MIGRATION",
+                    "bukkit.yml + spigot.yml",
+                    "*",
+                    "Paper 26.4 moves bukkit.yml and spigot.yml settings into config/paper-global.yml and config/paper-world-defaults.yml"
+                            + " on first start, and keeps the old files in config/legacy-backup/.",
+                    "After upgrading, make config changes in config/paper-global.yml and config/paper-world-defaults.yml."));
         }
 
         // 3. Deprecated spigot.yml save-structure-info: false (causes world-upgrade data loss).
@@ -151,29 +132,6 @@ public final class ConfigAuditor {
                     "Set enforce-whitelist=true in server.properties if this server is private/whitelisted."));
         }
 
-        // 7. bukkit.yml deprecated / merge-sensitive keys.
-        if (bukkit.containsKey("settings")) {
-            Map<String, Object> bSettings = mapAt(bukkit, "settings");
-            if (bSettings.containsKey("allow-end") && Boolean.FALSE.equals(bSettings.get("allow-end"))) {
-                findings.add(new ConfigFinding(
-                        mergeSev,
-                        "BUKKIT_ALLOW_END_OVERRIDE",
-                        "bukkit.yml",
-                        "settings.allow-end",
-                        "bukkit.yml disables The End (settings.allow-end: false); verify this setting carries across Paper's 26.4 config merge.",
-                        "Double-check End dimension access after upgrading (or enforce it explicitly in WRules)."));
-            }
-            if (bSettings.containsKey("query-plugins") && Boolean.TRUE.equals(bSettings.get("query-plugins")) && target264) {
-                findings.add(new ConfigFinding(
-                        Severity.INFO,
-                        "BUKKIT_QUERY_PLUGINS",
-                        "bukkit.yml",
-                        "settings.query-plugins",
-                        "bukkit.yml settings.* keys are part of Paper 26.4's unified config migration.",
-                        "Keep a backup of bukkit.yml before running Paper 26.4 for the first time."));
-            }
-        }
-
         return findings;
     }
 
@@ -192,10 +150,6 @@ public final class ConfigAuditor {
         int major = Integer.parseInt(m.group(1));
         int minor = Integer.parseInt(m.group(2));
         return major > minMajor || (major == minMajor && minor >= minMinor);
-    }
-
-    private static boolean isDefault(Object val) {
-        return val == null || "default".equalsIgnoreCase(String.valueOf(val).trim());
     }
 
     private static Properties readProperties(Path file) {
@@ -221,16 +175,6 @@ public final class ConfigAuditor {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> mapAt(Map<String, Object> root, String... keys) {
-        Object cur = root;
-        for (String k : keys) {
-            if (!(cur instanceof Map<?, ?> m)) return Map.of();
-            cur = m.get(k);
-        }
-        return cur instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-    }
-
     private static Object valueAt(Map<String, Object> root, String... keys) {
         Object cur = root;
         for (String k : keys) {
@@ -238,9 +182,5 @@ public final class ConfigAuditor {
             cur = m.get(k);
         }
         return cur;
-    }
-
-    private static boolean pathExists(Map<String, Object> root, String... keys) {
-        return valueAt(root, keys) != null;
     }
 }

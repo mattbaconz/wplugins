@@ -85,6 +85,9 @@ public record PlatformIndex(
 
         Set<String> removedClasses = new TreeSet<>();
         Map<String, RemovedMembers> removedMembers = new TreeMap<>();
+        // Full target tables, only for classes that gained declared members (a member can move into a class
+        // while the supertype it used to come from goes away) and for supertypes that are new in the target.
+        Map<String, ClassSig> added = new TreeMap<>();
 
         try (Platform targetPlat = Platform.fromIndex(target)) {
             for (Map.Entry<String, ClassSig> entry : base.classes().entrySet()) {
@@ -95,6 +98,10 @@ public record PlatformIndex(
                     continue;
                 }
                 ClassSig targetSig = target.classes().get(cls);
+                if (!new java.util.HashSet<>(baseSig.m()).containsAll(targetSig.m())
+                        || !new java.util.HashSet<>(baseSig.f()).containsAll(targetSig.f())) {
+                    added.put(cls, targetSig);
+                }
                 boolean superChanged = !java.util.Objects.equals(baseSig.s(), targetSig.s());
                 boolean ifacesChanged = !java.util.Objects.equals(baseSig.i(), targetSig.i());
                 List<String> goneMethods = new ArrayList<>();
@@ -119,8 +126,22 @@ public record PlatformIndex(
                 }
             }
         }
+        // Supertypes that are new in the target: without them a changed class's hierarchy is unknown and
+        // the link check cannot prove a removed member missing.
+        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        for (RemovedMembers r : removedMembers.values()) {
+            if (r.newSuper() != null) pending.add(r.newSuper());
+            if (r.newInterfaces() != null) pending.addAll(r.newInterfaces());
+        }
+        while (!pending.isEmpty()) {
+            String cls = pending.poll();
+            ClassSig sig = target.classes().get(cls);
+            if (sig == null || base.classes().containsKey(cls) || added.putIfAbsent(cls, sig) != null) continue;
+            if (sig.s() != null) pending.add(sig.s());
+            if (sig.i() != null) pending.addAll(sig.i());
+        }
         return new PlatformIndex(targetVersion, targetBuild, experimental, baselineVersion,
-                List.of(), Map.of(), removedClasses, removedMembers);
+                List.of(), added, removedClasses, removedMembers);
     }
 
     private static boolean hasMemberInHierarchy(Platform platform, String owner, String key, boolean field) {

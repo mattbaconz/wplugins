@@ -117,13 +117,54 @@ class WDoctorEngineTest {
         // 3. Removal-only Delta KB PlatformIndex scan (G16 fallback)
         PlatformIndex deltaIdx = PlatformIndex.delta(baseServer, targetServer, "26.2", "26.3", "242", false);
         assertTrue(deltaIdx.isDelta());
-        assertTrue(deltaIdx.classes().isEmpty(), "delta holds zero complete class tables");
+        assertEquals(Set.of("org/bukkit/OldApi"), deltaIdx.classes().keySet(), "only classes that gained members carry a table");
         List<JarReport> deltaKb;
         try (Platform base = Platform.open(baseServer); Platform target = Platform.fromDeltaIndex(deltaIdx, base)) {
             deltaKb = Scanner.scan(plugins, Scanner.Limits.DEFAULT, new LinkCheck(target, base));
         }
         assertEquals(Compat.BROKEN, byName(deltaKb, "BrokenPlug").compat());
         assertTrue(byName(deltaKb, "DependentPlug").isBlockedOnly());
+    }
+
+    private static byte[] type(String name, int access, String[] interfaces, String method, String desc) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, access, name, null, "java/lang/Object", interfaces);
+        if (method != null) {
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, method, desc, null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
+    void deltaScanFlagsRemovedMemberWhenClassGainsNewSupertype() throws Exception {
+        // 26.4-style change: Arg.id() changes return type and Arg now implements an interface that 26.3 lacks.
+        Path baseServer = temp.resolve("server-26.3");
+        writeJar(baseServer.resolve("versions/26.3"), "paper-26.3.jar", Map.of(
+                "org/bukkit/Arg.class", type("org/bukkit/Arg", Opcodes.ACC_PUBLIC, null, "id", "()Lorg/bukkit/Arg;")));
+        Path targetServer = temp.resolve("server-26.4");
+        writeJar(targetServer.resolve("versions/26.4"), "paper-26.4.jar", Map.of(
+                "org/bukkit/Arg.class", type("org/bukkit/Arg", Opcodes.ACC_PUBLIC, new String[] {"org/bukkit/NewIface"}, "id", "()Lorg/bukkit/NewIface;"),
+                "org/bukkit/NewIface.class", type("org/bukkit/NewIface", Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, null, null, null)));
+        Path plugins = temp.resolve("plugins");
+        writeJar(plugins, "ArgUser.jar", Map.of(
+                "plugin.yml", "name: ArgUser\nversion: 1.0\nmain: a.Main\n".getBytes(StandardCharsets.UTF_8),
+                "a/Main.class", classWithMethod("a/Main", "run", "()V", mv -> {
+                    mv.visitMethodInsn(Opcodes.INVOKESTATIC, "org/bukkit/Arg", "id", "()Lorg/bukkit/Arg;", false);
+                    mv.visitInsn(Opcodes.POP);
+                })));
+
+        PlatformIndex deltaIdx = PlatformIndex.delta(baseServer, targetServer, "26.3", "26.4", "53", true);
+        assertEquals(Set.of("org/bukkit/Arg", "org/bukkit/NewIface"), deltaIdx.classes().keySet(), "changed class and new supertype only");
+        try (Platform base = Platform.open(baseServer); Platform target = Platform.fromDeltaIndex(deltaIdx, base)) {
+            assertEquals("Paper 26.4 build 53 (experimental)", target.label(), "alpha targets say so");
+            assertEquals(Compat.BROKEN, byName(Scanner.scan(plugins, Scanner.Limits.DEFAULT, new LinkCheck(target, base)), "ArgUser").compat());
+        }
     }
 
     @Test
@@ -227,11 +268,10 @@ class WDoctorEngineTest {
         Set<String> codes = findings.stream().map(ConfigFinding::code).collect(java.util.stream.Collectors.toSet());
         assertTrue(codes.contains("JAVA_25_REQUIRED"), "G6 Java 25 blocker");
         assertTrue(codes.contains("LEGACY_PAPER_YML"));
-        assertTrue(codes.contains("PAPER_26_4_CONFIG_MERGE_OVERLAP"));
+        assertTrue(codes.contains("PAPER_26_4_CONFIG_MIGRATION"));
         assertTrue(codes.contains("SPIGOT_SAVE_STRUCTURE_INFO_FALSE"));
         assertTrue(codes.contains("PROXY_CONFLICT_BUNGEE_VELOCITY"));
         assertTrue(codes.contains("WHITELIST_NOT_ENFORCED"));
-        assertTrue(codes.contains("BUKKIT_ALLOW_END_OVERRIDE"));
     }
 
     @Test

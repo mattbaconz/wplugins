@@ -12,5 +12,5 @@ public record ScanSummary(
         List<ConfigFinding> configFindings) {
 
     public static final String DEFAULT_ACCURACY_LINE =
-            "On 147 plugins for 26.3, 23 of 26 BROKEN calls were confirmed by the developer's next build.";
+            "On 147 plugins for 26.3, 22 of 26 BROKEN calls were confirmed by the developer's next build.";
 }

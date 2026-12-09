@@ -33,7 +33,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
-@Command(name = "wdoctor", mixinStandardHelpOptions = true, version = "WDoctor CLI 0.1.2",
+@Command(name = "wdoctor", mixinStandardHelpOptions = true, version = "WDoctor CLI 0.2.0",
         description = "Static Paper upgrade readiness scanner, Paper 26.4 config auditor, and signed KB toolchain. "
                 + "Exit codes: 0 ok, 1 --fail-on match, 2 error.",
         subcommands = {Main.Scan.class, Main.Audit.class, Main.Kb.class})
@@ -338,6 +338,9 @@ public final class Main implements Runnable {
             @Option(names = "--sign-key", description = "Optional private key PEM to also write <out>.sig.")
             Path signKey;
 
+            @Option(names = "--merge", description = "Existing KB to extend: keeps its targets and version lines, adds this target, and points its newest line here.")
+            Path merge;
+
             @Override
             public Integer call() throws IOException {
                 PlatformIndex idx = deltaFromServer != null
@@ -347,9 +350,23 @@ public final class Main implements Runnable {
                         : PlatformIndex.fromServer(serverDir, version, build, experimental);
 
                 Map<String, KnowledgeBase.VersionLine> lines = new LinkedHashMap<>();
-                lines.put("1.21", new KnowledgeBase.VersionLine(version, version, experimental));
-                lines.put("26.1", new KnowledgeBase.VersionLine(version, version, experimental));
-                lines.put("26.2", new KnowledgeBase.VersionLine(version, version, experimental));
+                Map<String, PlatformIndex> targets = new LinkedHashMap<>();
+                targets.put(version, idx); // newest first: scan falls back to the first target
+                KnowledgeBase base = null;
+                if (merge != null) {
+                    base = KnowledgeBase.fromGzipBytes(Files.readAllBytes(merge));
+                    if (serial <= base.serial()) {
+                        throw new IllegalArgumentException("--serial must be above the merged KB's serial " + base.serial());
+                    }
+                    base.targets().forEach(targets::putIfAbsent);
+                    // The merged KB's last line (nextTarget null) was its newest version; it now upgrades to this target.
+                    base.versions().forEach((line, v) -> lines.put(line, v.nextTarget() == null
+                            ? new KnowledgeBase.VersionLine(version, v.latestStable(), experimental) : v));
+                } else {
+                    lines.put("1.21", new KnowledgeBase.VersionLine(version, version, experimental));
+                    lines.put("26.1", new KnowledgeBase.VersionLine(version, version, experimental));
+                    lines.put("26.2", new KnowledgeBase.VersionLine(version, version, experimental));
+                }
                 lines.put(version, new KnowledgeBase.VersionLine(null, version, experimental));
 
                 KnowledgeBase kb = new KnowledgeBase(
@@ -359,10 +376,10 @@ public final class Main implements Runnable {
                         KnowledgeBase.DEFAULT_NOTICE,
                         ScanSummary.DEFAULT_ACCURACY_LINE,
                         lines,
-                        Map.of(version, idx),
-                        Map.of(),
-                        Map.of(),
-                        Map.of());
+                        targets,
+                        base != null ? base.pluginFacts() : Map.of(),
+                        base != null ? base.verdictOverrides() : Map.of(),
+                        base != null ? base.maliciousHashes() : Map.of());
 
                 byte[] gz = kb.toGzipBytes();
                 Files.createDirectories(out.toAbsolutePath().getParent());

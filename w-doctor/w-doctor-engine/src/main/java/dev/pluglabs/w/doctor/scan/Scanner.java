@@ -39,6 +39,8 @@ import org.objectweb.asm.commons.Remapper;
 public final class Scanner {
     private static final List<String> OTHER_DESCRIPTORS = List.of("velocity-plugin.json", "bungee.yml", "fabric.mod.json",
             "quilt.mod.json", "META-INF/mods.toml", "META-INF/neoforge.mods.toml");
+    /** Package segments of other loaders' code in a multi-loader jar; Paper never loads those classes. */
+    private static final List<String> OTHER_LOADER_SEGMENTS = List.of("/fabric/", "/quilt/", "/forge/", "/neoforge/");
 
     public record Limits(int maxEntries, long maxTotalBytes, long maxEntryBytes) {
         public static final Limits DEFAULT = new Limits(50_000, 500L * 1024 * 1024, 200L * 1024 * 1024);
@@ -112,6 +114,8 @@ public final class Scanner {
                 facts.opened = true;
                 Budget budget = new Budget(limits);
                 readDescriptors(zip, facts, budget);
+                boolean multiLoader = facts.hasDescriptor && facts.otherDescriptors.stream()
+                        .anyMatch(d -> !d.equals("velocity-plugin.json") && !d.equals("bungee.yml"));
                 Enumeration<? extends ZipEntry> entries = zip.entries();
                 while (entries.hasMoreElements()) {
                     ZipEntry entry = entries.nextElement();
@@ -121,6 +125,10 @@ public final class Scanner {
                     }
                     String name = entry.getName().toLowerCase(Locale.ROOT);
                     if (name.endsWith(".class") && !name.endsWith("module-info.class")) {
+                        if (multiLoader && OTHER_LOADER_SEGMENTS.stream().anyMatch(name::contains)) {
+                            budget.countDeclared(entry);
+                            continue;
+                        }
                         analyzeClass(budget.read(zip, entry), entry.getName(), facts, link);
                     } else {
                         budget.countDeclared(entry);

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.pluglabs.w.doctor.model.Compat;
 import dev.pluglabs.w.doctor.model.JarReport;
 import dev.pluglabs.w.doctor.model.PluginMeta;
+import dev.pluglabs.w.doctor.model.RuleHit;
 import dev.pluglabs.w.doctor.scan.Dependencies;
 import dev.pluglabs.w.doctor.scan.LinkCheck;
 import dev.pluglabs.w.doctor.scan.Platform;
@@ -127,5 +128,84 @@ class WDoctorScanSafetyAndRulesTest {
         List<JarReport> res = Scanner.scan(mod);
         assertEquals(Compat.NA, res.get(0).compat());
         assertNull(PluginMeta.fromJar(mod));
+    }
+
+    @Test
+    void multiLoaderJarSkipsOtherLoaderCodeButNotPaperCode() throws Exception {
+        Path base = temp.resolve("ml-base");
+        jar(base.resolve("versions/26.3"), "paper.jar", Map.of(
+                "org/bukkit/Server.class", cls("org/bukkit/Server", null, null),
+                "org/bukkit/Gone.class", cls("org/bukkit/Gone", null, null)));
+        Path target = temp.resolve("ml-target");
+        jar(target.resolve("versions/26.4"), "paper.jar", Map.of("org/bukkit/Server.class", cls("org/bukkit/Server", null, null)));
+        byte[] yml = "name: Multi\nversion: 1.0\nmain: t.Main\napi-version: '26.3'\n".getBytes(StandardCharsets.UTF_8);
+        byte[] fabric = "{\"id\":\"multi\"}".getBytes(StandardCharsets.UTF_8);
+
+        Path fabricOnly = jar(temp, "FabricHook.jar", Map.of("plugin.yml", yml, "fabric.mod.json", fabric,
+                "t/fabric/Hook.class", cls("t/fabric/Hook", null, "org/bukkit/Gone")));
+        Path paperSide = jar(temp, "PaperHook.jar", Map.of("plugin.yml", yml, "fabric.mod.json", fabric,
+                "t/paper/Hook.class", cls("t/paper/Hook", null, "org/bukkit/Gone")));
+
+        try (Platform bp = Platform.open(base); Platform tp = Platform.open(target)) {
+            JarReport skipped = Scanner.scan(fabricOnly, Scanner.Limits.DEFAULT, new LinkCheck(tp, bp)).get(0);
+            assertTrue(skipped.hits().stream().noneMatch(h -> "API_REMOVED".equals(h.rule())), skipped.hits().toString());
+            JarReport flagged = Scanner.scan(paperSide, Scanner.Limits.DEFAULT, new LinkCheck(tp, bp)).get(0);
+            assertTrue(flagged.hits().stream().anyMatch(h -> "API_REMOVED".equals(h.rule())), flagged.hits().toString());
+        }
+    }
+
+    private static byte[] withField(String name, int fieldAccess) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        cw.visitField(fieldAccess | Opcodes.ACC_STATIC, "X", "I", null, null).visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
+    void fieldMadePrivateCountsAsRemoved() throws Exception {
+        Path base = temp.resolve("priv-base");
+        jar(base.resolve("versions/26.1.2"), "paper.jar", Map.of("net/minecraft/Players.class", withField("net/minecraft/Players", Opcodes.ACC_PUBLIC)));
+        Path target = temp.resolve("priv-target");
+        jar(target.resolve("versions/26.3"), "paper.jar", Map.of("net/minecraft/Players.class", withField("net/minecraft/Players", Opcodes.ACC_PRIVATE)));
+        Path p = jar(temp, "Reader.jar", Map.of(
+                "plugin.yml", "name: Reader\nversion: 1.0\nmain: r.Main\n".getBytes(StandardCharsets.UTF_8),
+                "r/Main.class", cls("r/Main", null, "net/minecraft/Players")));
+        try (Platform bp = Platform.open(base); Platform tp = Platform.open(target)) {
+            JarReport r = Scanner.scan(p, Scanner.Limits.DEFAULT, new LinkCheck(tp, bp)).get(0);
+            assertTrue(r.hits().stream().anyMatch(h -> "API_REMOVED".equals(h.rule())), r.hits().toString());
+        }
+    }
+
+    private static byte[] withString(String name, String constant) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "name", "()Ljava/lang/String;", null, null);
+        mv.visitCode();
+        mv.visitLdcInsn(constant);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
+    void classLookedUpByNameThatTargetRemovedIsFlagged() throws Exception {
+        Path base = temp.resolve("byname-base");
+        jar(base.resolve("versions/26.3"), "paper.jar", Map.of(
+                "net/minecraft/commands/synchronization/ArgumentTypeInfos.class", cls("net/minecraft/commands/synchronization/ArgumentTypeInfos", null, null)));
+        Path target = temp.resolve("byname-target");
+        jar(target.resolve("versions/26.4"), "paper.jar", Map.of("net/minecraft/commands/Kept.class", cls("net/minecraft/commands/Kept", null, null)));
+        Path p = jar(temp, "Cloudy.jar", Map.of(
+                "plugin.yml", "name: Cloudy\nversion: 1.0\nmain: c.Main\n".getBytes(StandardCharsets.UTF_8),
+                "c/Main.class", withString("c/Main", "commands.synchronization.ArgumentTypeInfos"),
+                "c/Other.class", withString("c/Other", "commands.Kept")));
+        try (Platform bp = Platform.open(base); Platform tp = Platform.open(target)) {
+            JarReport r = Scanner.scan(p, Scanner.Limits.DEFAULT, new LinkCheck(tp, bp)).get(0);
+            RuleHit hit = r.hits().stream().filter(h -> "REFLECTION_REMOVED".equals(h.rule())).findFirst().orElseThrow(() -> new AssertionError(r.hits().toString()));
+            assertEquals(1, hit.count(), hit.evidence().toString());
+            assertTrue(hit.evidence().get(0).startsWith("net/minecraft/commands/synchronization/ArgumentTypeInfos"), hit.evidence().toString());
+        }
     }
 }
