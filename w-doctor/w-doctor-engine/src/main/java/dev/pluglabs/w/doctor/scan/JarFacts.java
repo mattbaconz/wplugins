@@ -24,6 +24,8 @@ final class JarFacts {
     final Map<String, String> manifest = new LinkedHashMap<>();
     final List<String> otherDescriptors = new ArrayList<>();
     final TreeMap<String, String> typeRefs = new TreeMap<>();
+    /** typeRefs without the ones only used by adapter classes named for a 1.x version. */
+    final TreeMap<String, String> currentRefs = new TreeMap<>();
     final TreeMap<String, String> strings = new TreeMap<>();
     final TreeMap<String, String> calls = new TreeMap<>();
     final List<String> classes = new ArrayList<>();

@@ -123,6 +123,39 @@ class WDoctorScanSafetyAndRulesTest {
     }
 
     @Test
+    void shadedAnvilGuiLegacyWrappersAreNotBrokenWhenA26WrapperShips() throws Exception {
+        byte[] yml = "name: Pledge\nversion: 1.0\nmain: p.Main\napi-version: '1.20'\n".getBytes(StandardCharsets.UTF_8);
+        String pkg = "net/wesjd/anvilgui/version/";
+        byte[] legacy = cls(pkg + "Wrapper1_10_R1", null, "net/minecraft/server/v1_10_R1/Block");
+        byte[] spigot = cls(pkg + "Wrapper1_21_R7", null, "net/minecraft/core/BlockPosition");
+        byte[] modern = cls(pkg + "Wrapper26_R1", null, "net/minecraft/core/BlockPos");
+
+        Path both = jar(temp.resolve("both"), "Pledge.jar", Map.of("plugin.yml", yml,
+                pkg + "Wrapper1_10_R1.class", legacy, pkg + "Wrapper1_21_R7.class", spigot, pkg + "Wrapper26_R1.class", modern));
+        JarReport report = Scanner.scan(both).get(0);
+        assertNotEquals(Compat.BROKEN, report.compat(), report.hits().toString());
+        assertTrue(report.hits().stream().anyMatch(h -> "NMS_MOJANG".equals(h.rule())), report.hits().toString());
+
+        Path legacyOnly = jar(temp.resolve("legacy"), "Old.jar", Map.of("plugin.yml", yml, pkg + "Wrapper1_10_R1.class", legacy));
+        JarReport old = Scanner.scan(legacyOnly).get(0);
+        assertEquals(Compat.BROKEN, old.compat());
+        assertTrue(old.hits().stream().anyMatch(h -> "NMS_LEGACY".equals(h.rule())));
+
+        Path base = temp.resolve("base-26.3");
+        jar(base.resolve("versions/26.3"), "paper.jar", Map.of("org/bukkit/Server.class", cls("org/bukkit/Server", null, null)));
+        Path target = temp.resolve("target-26.4");
+        jar(target.resolve("versions/26.4"), "paper.jar", Map.of("org/bukkit/Server.class", cls("org/bukkit/Server", null, null)));
+        try (Platform bp = Platform.open(base); Platform tp = Platform.open(target)) {
+            JarReport linked = Scanner.scan(both, Scanner.Limits.DEFAULT, new LinkCheck(tp, bp)).get(0);
+            assertTrue(linked.hits().stream().noneMatch(h -> List.of("NMS_LEGACY", "NMS_SPIGOT_MAPPED", "ADAPTER_MISSING").contains(h.rule())),
+                    linked.hits().toString());
+        }
+        assertEquals("1.10", LinkCheck.versionOf(pkg + "Wrapper1_10_R1"));
+        assertEquals("26", LinkCheck.versionOf(pkg + "Wrapper26_R1$AnvilContainer"));
+        assertNull(LinkCheck.versionOf("com/example/compat/Java26"));
+    }
+
+    @Test
     void nonPaperVelocityOrFabricModIsMarkedNA() throws Exception {
         Path mod = jar(temp, "FabricMod.jar", Map.of("fabric.mod.json", "{\"id\":\"demo\"}".getBytes(StandardCharsets.UTF_8)));
         List<JarReport> res = Scanner.scan(mod);

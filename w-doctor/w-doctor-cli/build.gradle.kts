@@ -21,7 +21,7 @@ tasks.processResources {
 }
 
 // CLI and plugin share 0.2.x from here (26.4 KB). WStacks templates point at the plugin jar by name.
-version = "0.2.0"
+version = "0.2.1"
 
 tasks.shadowJar {
     archiveFileName.set("WDoctor-CLI-${project.version}.jar")

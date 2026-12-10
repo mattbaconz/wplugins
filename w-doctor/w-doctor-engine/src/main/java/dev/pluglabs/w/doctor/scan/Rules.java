@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,7 +44,7 @@ final class Rules {
     static JarReport report(JarFacts facts, List<RuleHit> linkHits, LinkCheck link, KnowledgeBase kb) {
         List<RuleHit> hits = new ArrayList<>(linkHits);
         if (facts.hasDescriptor) {
-            compatibility(facts, link == null ? facts.typeRefs : link.runnableRefs(facts), hits);
+            compatibility(facts, link == null ? staticRefs(facts) : link.runnableRefs(facts), hits);
         } else if (facts.opened) {
             hits.add(new RuleHit("NOT_PAPER", RuleHit.NA, notPaperReason(facts), facts.otherDescriptors.size(), facts.otherDescriptors));
         }
@@ -107,10 +108,16 @@ final class Rules {
                 "versioned CraftBukkit package, will not load on current Paper", ref -> CB_VERSIONED.matcher(ref).find());
 
         Predicate<String> nms = ref -> ref.startsWith(NMS) && !NMS_VERSIONED.matcher(ref).find();
+        String mojang = "NMS with Mojang names, internals drift between drops";
         if (isMojangNamed(facts)) {
-            refs(hits, types, "NMS_MOJANG", RuleHit.CHECK, "NMS with Mojang names, internals drift between drops", nms);
+            refs(hits, types, "NMS_MOJANG", RuleHit.CHECK, mojang, nms);
         } else {
-            refs(hits, types, "NMS_SPIGOT_MAPPED", RuleHit.BROKEN,
+            // Minecraft 26.1 ships unobfuscated, so an adapter written for 26 or newer uses Mojang names whatever the jar declares.
+            Map<String, String> adapter26 = new TreeMap<>();
+            Map<String, String> rest = new TreeMap<>();
+            types.forEach((type, user) -> (is26Adapter(user) ? adapter26 : rest).put(type, user));
+            refs(hits, adapter26, "NMS_MOJANG", RuleHit.CHECK, mojang, nms);
+            refs(hits, rest, "NMS_SPIGOT_MAPPED", RuleHit.BROKEN,
                     "NMS compiled against Spigot mappings, Paper removed its remapper in 26.1", nms);
         }
 
@@ -120,6 +127,19 @@ final class Rules {
                 string -> REFLECTION.matcher(string).find());
         packetLibs(facts, hits);
         shadedLibs(facts, hits);
+    }
+
+    /**
+     * With no target, judge against current Paper. A multi-version library (AnvilGUI) loads only the adapter for the
+     * running server, so once the jar has one for 26 or newer, the adapters for 1.x versions are left out.
+     */
+    private static Map<String, String> staticRefs(JarFacts facts) {
+        return facts.classes.stream().anyMatch(Rules::is26Adapter) ? facts.currentRefs : facts.typeRefs;
+    }
+
+    private static boolean is26Adapter(String className) {
+        String version = LinkCheck.versionOf(className);
+        return version != null && !version.startsWith("1.");
     }
 
     private static boolean isMojangNamed(JarFacts facts) {

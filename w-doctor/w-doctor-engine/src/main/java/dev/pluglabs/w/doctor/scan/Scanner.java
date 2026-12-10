@@ -200,16 +200,22 @@ public final class Scanner {
     private static final class RefRecorder extends Remapper {
         private final JarFacts facts;
         private final String className;
+        private final boolean legacyAdapter;
 
         RefRecorder(JarFacts facts, String className) {
             super(Opcodes.ASM9);
             this.facts = facts;
             this.className = className;
+            String version = LinkCheck.versionOf(className);
+            this.legacyAdapter = version != null && version.startsWith("1.");
         }
 
         @Override
         public String map(String internalName) {
             facts.typeRefs.putIfAbsent(internalName, className);
+            if (!legacyAdapter) {
+                facts.currentRefs.putIfAbsent(internalName, className);
+            }
             return internalName;
         }
 

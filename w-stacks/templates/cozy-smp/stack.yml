@@ -12,5 +12,5 @@ overlay: overlay
 plugins:
   - local: ../../../starter/w-plugins/build/libs/WPlugins-0.2.1.jar
     as: WPlugins.jar
-  - local: ../../../w-doctor/w-doctor-paper/build/libs/WDoctor-0.2.0.jar
+  - local: ../../../w-doctor/w-doctor-paper/build/libs/WDoctor-0.2.1.jar
     as: WDoctor.jar

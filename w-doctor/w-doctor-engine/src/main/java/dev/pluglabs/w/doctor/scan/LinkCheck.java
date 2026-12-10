@@ -27,8 +27,10 @@ import org.objectweb.asm.Type;
 public final class LinkCheck {
     private static final int MAX_EVIDENCE = 5;
     private static final Pattern NMS_CLASS_NAME = Pattern.compile("(?:net\\.minecraft\\.)?((?:[a-z][a-z0-9_]*\\.)+[A-Z][A-Za-z0-9_$]*)");
+    // v1_21_R1, Adapter_26_1, and AnvilGUI's Wrapper1_10_R1 / Wrapper26_R1 (a prefix glued to the version needs _R<n>).
     private static final Pattern VERSION_NAME = Pattern.compile(
-            "^(?:[A-Za-z]+_)?[vV]?(1_\\d{1,2}(?:_\\d{1,2})?|2[6-9](?:_\\d{1,2}){0,2})(?:_R\\d+)?(?:_[A-Za-z]+)?$");
+            "^(?:(?:[A-Za-z]+_)?[vV]?(1_\\d{1,2}(?:_\\d{1,2})?|2[6-9](?:_\\d{1,2}){0,2})(?:_R\\d+)?"
+                    + "|[A-Za-z]+(1_\\d{1,2}(?:_\\d{1,2})?|2[6-9](?:_\\d{1,2}){0,2})_R\\d+)(?:_[A-Za-z]+)?$");
     private static final Pattern VERSION_IN_LABEL = Pattern.compile("(\\d+\\.\\d+(?:\\.\\d+)?)");
     private static final List<String> SERVER_API = List.of("org/bukkit/", "org/spigotmc/", "io/papermc/", "com/destroystokyo/",
             "net/minecraft/", "net/kyori/", "com/mojang/brigadier/");
@@ -237,13 +239,13 @@ public final class LinkCheck {
         return version != null && (version.equals(adapterVersion) || version.startsWith(adapterVersion + "."));
     }
 
-    static String versionOf(String className) {
+    public static String versionOf(String className) {
         String[] segments = className.split("/");
         for (int i = 0; i < segments.length; i++) {
             String segment = i == segments.length - 1 ? segments[i].split("\\$", 2)[0] : segments[i];
             Matcher matcher = VERSION_NAME.matcher(segment);
             if (matcher.matches()) {
-                return matcher.group(1).replace('_', '.');
+                return (matcher.group(1) != null ? matcher.group(1) : matcher.group(2)).replace('_', '.');
             }
         }
         return null;
