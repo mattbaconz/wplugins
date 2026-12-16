@@ -34,6 +34,16 @@ public interface ConfigService {
     default void saveAndReload(R value) throws java.io.IOException {
       throw new UnsupportedOperationException("saveAndReload is not supported by this config implementation");
     }
+
+    /**
+     * Reads the file again, applies {@code change} to it and saves the result, as one step. Use it
+     * for edits made in game: changes the owner made by hand since the last reload are kept, and two
+     * edits at once both land. Nothing is written when the file has an error or {@code change}
+     * throws. Off-tick blocking I/O.
+     */
+    default void update(java.util.function.UnaryOperator<R> change) throws java.io.IOException {
+      saveAndReload(change.apply(get()));
+    }
   }
 
   /**

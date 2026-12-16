@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 /**
  * A live config file. {@link #get()} is always a complete, valid value: a reload with any error
@@ -92,6 +93,15 @@ public final class ConfigHandle<R extends Record> implements ConfigService.Confi
     } finally {
       Files.deleteIfExists(pending);
     }
+  }
+
+  @Override
+  public synchronized void update(UnaryOperator<R> change) throws IOException {
+    Problem error = reload().stream().filter(Problem::isError).findFirst().orElse(null);
+    if (error != null) {
+      throw new IOException(error.toString());
+    }
+    saveAndReload(change.apply(get()));
   }
 
   /**

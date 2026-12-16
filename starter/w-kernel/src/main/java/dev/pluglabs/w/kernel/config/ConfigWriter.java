@@ -63,7 +63,13 @@ public final class ConfigWriter {
   }
 
   private static void writeRecord(StringBuilder out, Record r, int indent, boolean docs) {
+    // Inside lists and maps, settings left empty are left out, so an entry shows only what it uses.
+    Object defaults = docs ? null : ConfigLoader.elementDefaults(r.getClass());
     for (RecordComponent c : r.getClass().getRecordComponents()) {
+      if (defaults != null && empty(ConfigLoader.accessor(c, r))
+          && ConfigLoader.accessor(c, r).equals(ConfigLoader.accessor(c, defaults))) {
+        continue;
+      }
       Doc doc = c.getAnnotation(Doc.class);
       if (docs && doc != null) {
         for (String line : doc.value().split("\n")) {
@@ -111,6 +117,10 @@ public final class ConfigWriter {
     }
   }
 
+  private static boolean empty(Object v) {
+    return v.equals("") || v.equals(false) || v.equals(0) || v instanceof List<?> l && l.isEmpty() || v instanceof Map<?, ?> m && m.isEmpty();
+  }
+
   private static String scalar(Object v) {
     if (v instanceof String s) return JSON.toJson(s);
     if (v instanceof Enum<?> e) return ConfigLoader.enumName(e);
@@ -144,10 +154,10 @@ public final class ConfigWriter {
     }
     if (raw == List.class) {
       o.addProperty("type", "array");
-      o.add("items", schema(ConfigLoader.arg(type, 0), null, null, null, null));
+      o.add("items", schema(ConfigLoader.arg(type, 0), ConfigLoader.elementDefaults(ConfigLoader.arg(type, 0)), null, null, null));
     } else if (raw == Map.class) {
       o.addProperty("type", "object");
-      o.add("additionalProperties", schema(ConfigLoader.arg(type, 1), null, null, null, null));
+      o.add("additionalProperties", schema(ConfigLoader.arg(type, 1), ConfigLoader.elementDefaults(ConfigLoader.arg(type, 1)), null, null, null));
     } else if (raw == String.class) {
       o.addProperty("type", "string");
     } else if (raw == boolean.class || raw == Boolean.class) {

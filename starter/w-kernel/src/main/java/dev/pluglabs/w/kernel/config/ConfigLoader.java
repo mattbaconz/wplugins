@@ -3,7 +3,9 @@ package dev.pluglabs.w.kernel.config;
 import dev.pluglabs.w.api.config.Range;
 import java.io.StringReader;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
@@ -33,7 +35,8 @@ import org.yaml.snakeyaml.nodes.Tag;
  * problem is collected with its line and column instead of stopping at the first.
  *
  * <p>Supported types: {@code boolean}, {@code int}, {@code long}, {@code double}, {@code String},
- * enums (written in kebab-case), nested records, {@code List<T>} and {@code Map<String, T>}.
+ * enums (written in kebab-case), nested records, {@code List<T>} and {@code Map<String, T>}. A
+ * record inside a list or map may leave keys out when its type has a static {@code DEFAULTS}.
  */
 public final class ConfigLoader {
 
@@ -151,7 +154,7 @@ public final class ConfigLoader {
       List<Object> out = new ArrayList<>();
       boolean bad = false;
       for (Node n : seq.getValue()) {
-        Object v = read(n, element, null, null, path + "[" + out.size() + "]");
+        Object v = read(n, element, elementDefaults(element), null, path + "[" + out.size() + "]");
         bad |= v == INVALID;
         out.add(v);
       }
@@ -169,7 +172,7 @@ public final class ConfigLoader {
       Map<String, Object> out = new LinkedHashMap<>();
       boolean bad = false;
       for (Map.Entry<String, Node> e : readKeys(map, path).entrySet()) {
-        Object v = read(e.getValue(), arg(type, 1), null, null, join(path, e.getKey()));
+        Object v = read(e.getValue(), arg(type, 1), elementDefaults(arg(type, 1)), null, join(path, e.getKey()));
         bad |= v == INVALID;
         out.put(e.getKey(), v);
       }
@@ -274,6 +277,24 @@ public final class ConfigLoader {
       return m.invoke(record);
     } catch (ReflectiveOperationException e) {
       throw new IllegalStateException("cannot read " + c.getName(), e);
+    }
+  }
+
+  /**
+   * What a record inside a list or map falls back to for a key it leaves out: the record's static
+   * {@code DEFAULTS}, or null when it has none and every key is required.
+   */
+  static Object elementDefaults(Type element) {
+    Class<?> raw = raw(element);
+    if (!raw.isRecord()) return null;
+    try {
+      Field defaults = raw.getDeclaredField("DEFAULTS");
+      defaults.setAccessible(true);
+      return defaults.getType() == raw && Modifier.isStatic(defaults.getModifiers()) ? defaults.get(null) : null;
+    } catch (NoSuchFieldException e) {
+      return null;
+    } catch (IllegalAccessException e) {
+      throw new IllegalStateException("cannot read " + raw.getName() + ".DEFAULTS", e);
     }
   }
 

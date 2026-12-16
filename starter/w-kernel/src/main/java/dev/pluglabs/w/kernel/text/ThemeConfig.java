@@ -67,7 +67,8 @@ public record ThemeConfig(
           "w-economy", new ModuleStyle("Economy", "#ffe066", "#ffb13d"),
           "w-claims", new ModuleStyle("Claims", "#d4ffc2", "#7fe39a"),
           "w-essentials", new ModuleStyle("Essentials", "#f3e6ff", "#c7aeff"),
-          "w-rules", new ModuleStyle("Rules", "#ffd0c2", "#ff8a70")),
+          "w-rules", new ModuleStyle("Rules", "#ffd0c2", "#ff8a70"),
+          "w-rewards", new ModuleStyle("Rewards", "#c8f7ff", "#6fc8ff")),
       ordered(
           "success", new SoundSettings("minecraft:entity.experience_orb.pickup", 0.5, 1.2),
           "error", new SoundSettings("minecraft:block.note_block.bass", 0.6, 0.6),
@@ -77,7 +78,11 @@ public record ThemeConfig(
           "countdown", new SoundSettings("minecraft:block.note_block.hat", 0.6, 1.5),
           "cancel", new SoundSettings("minecraft:block.note_block.bass", 0.6, 0.5),
           "combat-start", new SoundSettings("minecraft:item.armor.equip_chain", 0.8, 0.8),
-          "combat-end", new SoundSettings("minecraft:block.note_block.chime", 0.6, 1.6)));
+          "combat-end", new SoundSettings("minecraft:block.note_block.chime", 0.6, 1.6),
+          "click", new SoundSettings("minecraft:ui.button.click", 0.3, 1.4),
+          "crate-tick", new SoundSettings("minecraft:block.note_block.hat", 0.5, 1.8),
+          "crate-win", new SoundSettings("minecraft:entity.player.levelup", 0.6, 1.4),
+          "crate-rare", new SoundSettings("minecraft:ui.toast.challenge_complete", 0.8, 1.0)));
 
   private static final String[] COLORS = {"text", "muted", "value", "good", "bad", "warn"};
 

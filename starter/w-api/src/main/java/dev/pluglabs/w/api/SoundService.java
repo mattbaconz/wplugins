@@ -5,7 +5,8 @@ import net.kyori.adventure.audience.Audience;
 /**
  * The owner's feedback sounds from {@code theme.yml}, returned by {@link WKernel#sounds()}. Cues
  * the W modules play: {@code success}, {@code error}, {@code money}, {@code request}, {@code
- * teleport}, {@code countdown}, {@code cancel}, {@code combat-start} and {@code combat-end}.
+ * teleport}, {@code countdown}, {@code cancel}, {@code combat-start}, {@code combat-end}, {@code
+ * click}, {@code crate-tick}, {@code crate-win} and {@code crate-rare}.
  */
 public interface SoundService {
 
