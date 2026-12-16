@@ -38,9 +38,19 @@ class WPluginsTest {
     MockBukkit.unmock();
   }
 
+  /** MockBukkit has no {@code isStopping}, which W Rewards asks when it shuts down. */
+  private static ServerMock mock() {
+    return MockBukkit.mock(new ServerMock() {
+      @Override
+      public boolean isStopping() {
+        return false;
+      }
+    });
+  }
+
   @Test
   void bootsAllFourModulesFromOneJarWithScopedConfigsLangPlaceholdersAndJournal() throws Exception {
-    ServerMock server = MockBukkit.mock();
+    ServerMock server = mock();
     server.addSimpleWorld("world");
     WPluginsPlugin bundle = MockBukkit.load(WPluginsPlugin.class);
 
@@ -88,7 +98,7 @@ class WPluginsTest {
 
   @Test
   void studioBridgeExportsAnalyticsEnforcesPrivilegedFieldsAppliesAndRollsBack() throws Exception {
-    ServerMock server = MockBukkit.mock();
+    ServerMock server = mock();
     server.addSimpleWorld("world");
     WPluginsPlugin bundle = MockBukkit.load(WPluginsPlugin.class);
     PlayerMock alex = server.addPlayer("Alex");
@@ -156,7 +166,7 @@ class WPluginsTest {
 
   @Test
   void setupWritesAServerStyleIntoEveryModuleAndRemindsOpsUntilOneIsPicked() throws Exception {
-    ServerMock server = MockBukkit.mock();
+    ServerMock server = mock();
     server.addSimpleWorld("world");
     WPluginsPlugin bundle = MockBukkit.load(WPluginsPlugin.class);
     PlayerMock owner = server.addPlayer("Owner");
@@ -223,7 +233,7 @@ class WPluginsTest {
 
   @Test
   void disabledModulesDoNotRegisterServices() throws Exception {
-    ServerMock server = MockBukkit.mock();
+    ServerMock server = mock();
     server.addSimpleWorld("world");
     WPluginsPlugin bundle = MockBukkit.load(ClaimsOnlyBundle.class);
 

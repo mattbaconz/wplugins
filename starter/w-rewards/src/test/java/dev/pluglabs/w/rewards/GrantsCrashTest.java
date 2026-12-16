@@ -167,6 +167,8 @@ class GrantsCrashTest {
   /** An error some code logged. Thrown from here it would vanish in a future. */
   private AssertionError broken;
   private final StringBuilder warnings = new StringBuilder();
+  /** Warnings that left commands for the owner to run, over all games. */
+  private long listed;
   private final Logger log = Logger.getAnonymousLogger();
 
   @BeforeEach
@@ -369,6 +371,7 @@ class GrantsCrashTest {
       check("after a restart");
       assertTrue(store.player(player.getUniqueId()).grants.isEmpty(), () -> "rows left\n" + steps);
       assertTrue(Marks.read(player).isEmpty(), () -> "notes left\n" + steps);
+      listed += warnings.toString().lines().filter(l -> l.contains("mark ")).count();
       quit();
     }
 
@@ -383,6 +386,8 @@ class GrantsCrashTest {
       long maybe = warnings.toString().lines().mapToLong(l -> l.split("mark ", -1).length - 1).sum();
       assertTrue(commandsRun <= used, "commands ran twice: " + story);
       assertTrue(commandsRun + maybe >= used, "commands lost without a word: " + story);
+      // The owner is told to run these by hand, so they must be ready to paste.
+      assertTrue(!warnings.toString().contains("{player}"), "a command left for the owner still says {player}: " + story);
     }
   }
 
@@ -415,5 +420,6 @@ class GrantsCrashTest {
       opened += (int) game.steps.stream().filter(s -> s.startsWith("open") && !s.endsWith("refused")).count();
     }
     assertTrue(crashes > 1000 && opened > 1000, crashes + " crashes and " + opened + " opens are too few to mean anything");
+    assertTrue(listed > 0, "no game left a command for the owner, so the {player} check means nothing");
   }
 }

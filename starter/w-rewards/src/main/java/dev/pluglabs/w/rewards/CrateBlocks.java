@@ -103,6 +103,9 @@ final class CrateBlocks implements Listener {
 
   void stop() {
     stopped = true;
+    // The names are never saved (see style), so at shutdown they go with their chunks. Folia disables
+    // plugins on a thread that can't remove entities, and trying would end the rest of the shutdown.
+    if (Bukkit.isStopping()) return;
     for (TextDisplay hologram : holograms.values()) if (Bukkit.isOwnedByCurrentRegion(hologram)) hologram.remove();
   }
 

@@ -38,6 +38,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
@@ -51,6 +52,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
@@ -68,6 +70,8 @@ import org.mockbukkit.mockbukkit.world.WorldMock;
 class RewardsModuleTest {
 
   private ServerMock server;
+  /** What the server says while plugins are disabled at shutdown. */
+  private boolean stopping;
   private WorldMock world;
   private WKernelPlugin kernel;
   private WRewardsPlugin plugin;
@@ -79,7 +83,12 @@ class RewardsModuleTest {
 
   @BeforeEach
   void start() {
-    server = MockBukkit.mock();
+    server = MockBukkit.mock(new ServerMock() {
+      @Override
+      public boolean isStopping() {
+        return stopping;
+      }
+    });
     world = server.addSimpleWorld("world");
     kernel = MockBukkit.load(WKernelPlugin.class);
     plugin = MockBukkit.load(WRewardsPlugin.class);
@@ -264,6 +273,20 @@ class RewardsModuleTest {
     settle();
     assertEquals(1, count(alex, Material.DIAMOND));
     assertEquals(2, Keys.count(alex, "test"));
+  }
+
+  @Test
+  void aStoppingServerLeavesTheFloatingNamesToTheirChunks() {
+    Block block = place("test");
+    server.getPluginManager().callEvent(new ChunkLoadEvent(block.getChunk(), false));
+    settle();
+    TextDisplay name = world.getEntitiesByClass(TextDisplay.class).stream().findFirst().orElseThrow();
+    assertFalse(name.isPersistent(), "never saved with the world, so it goes with its chunk");
+    stopping = true;
+    // Folia disables plugins on a thread that can't remove entities: trying threw, and the modules
+    // after W Rewards were never shut down.
+    rewards.disable();
+    assertTrue(name.isValid(), "left alone while the server stops");
   }
 
   @Test

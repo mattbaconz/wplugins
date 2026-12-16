@@ -523,7 +523,7 @@ final class Grants implements Listener {
           store.saveState(grant, Grant.COMMANDS, 0);
           log.warning("The server stopped while it was running these commands for " + player.getName()
               + ", so they may not have run. They won't be run again; check, and run them yourself if needed: "
-              + String.join(" | ", grant.commands));
+              + String.join(" | ", grant.commands.stream().map(command -> command.replace("{player}", player.getName())).toList()));
         }
         if (grant.keysTaken > 0 && mark == null) {
           data.grants.remove(grant.id);
