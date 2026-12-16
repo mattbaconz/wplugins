@@ -20,7 +20,7 @@ public record WPluginsConfig(
         Modules modules) {
 
   public static final WPluginsConfig DEFAULTS = new WPluginsConfig(
-      DebugGuard.Mode.OFF, new JournalSettings(90), new Modules(true, true, true, true));
+      DebugGuard.Mode.OFF, new JournalSettings(90), new Modules(true, true, true, true, true));
 
   public record Modules(
       @Doc("W Economy: double-entry ledger, Vault/VaultUnlocked provider, /bal, /pay, /baltop, /eco.")
@@ -30,5 +30,13 @@ public record WPluginsConfig(
       @Doc("W Rules: PvP modes, combat tag, Lifesteal, item/dimension bans, farm caps, death penalties.")
           boolean rules,
       @Doc("W Essentials: Folia-native homes, warps, spawn, TPA, RTP, /back, Dialog UI, EssentialsX importer.")
-          boolean essentials) {}
+          boolean essentials,
+      @Doc("W Rewards: crates with virtual and physical keys, real odds, and an in-game editor.")
+          boolean rewards) {}
+
+  /** These settings with W Rewards off, for servers that were here before it. */
+  WPluginsConfig withoutRewards() {
+    return new WPluginsConfig(debugGuard, journal,
+        new Modules(modules.economy(), modules.claims(), modules.rules(), modules.essentials(), false));
+  }
 }

@@ -1,7 +1,7 @@
 // GPL-3.0-only with the section 7 permission in LICENSE-EXCEPTION.md.
 // All-in-one modular WPlugins jar: drop one jar into plugins/ and toggle modules in config.yml.
-val bundledModules = listOf("w-api", "w-kernel", "w-economy", "w-claims", "w-rules", "w-essentials")
-val langModules = listOf("w-kernel", "w-economy", "w-claims", "w-rules", "w-essentials")
+val bundledModules = listOf("w-api", "w-kernel", "w-economy", "w-claims", "w-rules", "w-essentials", "w-rewards")
+val langModules = listOf("w-kernel", "w-economy", "w-claims", "w-rules", "w-essentials", "w-rewards")
 
 dependencies {
     compileOnly(libs.paper.api)
@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":w-claims"))
     implementation(project(":w-rules"))
     implementation(project(":w-essentials"))
+    implementation(project(":w-rewards"))
 
     testImplementation(libs.paper.api)
     testImplementation(libs.mockbukkit)

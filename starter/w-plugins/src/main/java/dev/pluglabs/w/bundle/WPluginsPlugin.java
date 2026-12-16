@@ -14,7 +14,11 @@ import dev.pluglabs.w.claims.ClaimsModule;
 import dev.pluglabs.w.economy.EconomyModule;
 import dev.pluglabs.w.essentials.EssentialsModule;
 import dev.pluglabs.w.kernel.WKernelRuntime;
+import dev.pluglabs.w.rewards.RewardsModule;
 import dev.pluglabs.w.rules.RulesModule;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
@@ -34,14 +38,26 @@ public class WPluginsPlugin extends JavaPlugin implements WKernel {
   private ClaimsModule claims;
   private RulesModule rules;
   private EssentialsModule essentials;
+  private RewardsModule rewards;
 
   protected WPluginsConfig defaultConfig() {
     return WPluginsConfig.DEFAULTS;
   }
 
+  private boolean hasSettingsFromBeforeRewards() {
+    Path file = getDataFolder().toPath().resolve("config.yml");
+    try {
+      return Files.exists(file) && Files.readAllLines(file).stream().noneMatch(line -> line.strip().startsWith("rewards:"));
+    } catch (IOException e) {
+      return true; // the config loader reports the unreadable file
+    }
+  }
+
   @Override
   public void onEnable() {
-    runtime = new WKernelRuntime<>(this, "w-kernel", defaultConfig(),
+    // A server from before W Rewards has no setting for it, and an update shouldn't add crates nobody asked for.
+    boolean upgraded = hasSettingsFromBeforeRewards();
+    runtime = new WKernelRuntime<>(this, "w-kernel", upgraded ? defaultConfig().withoutRewards() : defaultConfig(),
         WPluginsConfig::debugGuard, c -> c.journal().keepDays());
     runtime.enable();
     getServer().getServicesManager().unregister(WKernel.class, runtime);
@@ -72,6 +88,14 @@ public class WPluginsPlugin extends JavaPlugin implements WKernel {
         essentials = mod;
       }
     }
+    if (enabled.rewards()) {
+      RewardsModule mod = new RewardsModule();
+      if (mod.enable(this, this)) {
+        rewards = mod;
+      }
+    } else if (upgraded) {
+      getLogger().info("W Rewards (crates) is off. To turn it on, set \"rewards: true\" under \"modules:\" in plugins/WPlugins/config.yml and restart.");
+    }
     Setup setup = new Setup(this);
     runtime.addSubcommand(setup.command());
     getServer().getPluginManager().registerEvents(setup, this);
@@ -80,6 +104,10 @@ public class WPluginsPlugin extends JavaPlugin implements WKernel {
   @Override
   public void onDisable() {
     // Flush modules in reverse dependency order before closing shared SQLite storage.
+    if (rewards != null) {
+      rewards.disable();
+      rewards = null;
+    }
     if (essentials != null) {
       essentials.disable();
       essentials = null;
@@ -120,6 +148,10 @@ public class WPluginsPlugin extends JavaPlugin implements WKernel {
 
   EssentialsModule essentialsModule() {
     return essentials;
+  }
+
+  RewardsModule rewardsModule() {
+    return rewards;
   }
 
   CompletableFuture<Long> reloadNow(CommandSender sender) {

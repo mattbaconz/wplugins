@@ -217,7 +217,7 @@ class WPluginsTest {
     @Override
     protected WPluginsConfig defaultConfig() {
       return new WPluginsConfig(WPluginsConfig.DEFAULTS.debugGuard(), WPluginsConfig.DEFAULTS.journal(),
-          new WPluginsConfig.Modules(false, true, false, false));
+          new WPluginsConfig.Modules(false, true, false, false, false));
     }
   }
 

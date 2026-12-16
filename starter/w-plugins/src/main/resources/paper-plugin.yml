@@ -4,7 +4,7 @@ main: dev.pluglabs.w.bundle.WPluginsPlugin
 loader: dev.pluglabs.w.kernel.WKernelLoader
 api-version: '1.21.11'
 folia-supported: true
-description: WPlugins — modular Paper & Folia SMP core (Economy, Claims, Rules, Essentials, Studio Bridge).
+description: WPlugins — modular Paper & Folia SMP core (Economy, Claims, Rules, Essentials, Rewards, Studio Bridge).
 provides:
   - w-kernel
 dependencies:
@@ -218,4 +218,13 @@ permissions:
     default: op
   w.essentials.staff.notify:
     description: See staff actions such as mutes, kicks and bans.
+    default: op
+  w.rewards.crates:
+    description: Use /crates to see crates, their odds and your keys, and open the ones that allow it.
+    default: true
+  w.rewards.keys:
+    description: Give and take crate keys, and see other players' keys.
+    default: op
+  w.rewards.admin:
+    description: Create, edit, place and remove crates in game.
     default: op
