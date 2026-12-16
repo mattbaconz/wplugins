@@ -1,0 +1,22 @@
+name: w-rewards
+version: '${version}'
+main: dev.pluglabs.w.rewards.WRewardsPlugin
+api-version: '1.21.11'
+folia-supported: true
+description: W Rewards — crates with keys, real odds and an in-game editor.
+dependencies:
+  server:
+    w-kernel:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  w.rewards.crates:
+    description: Use /crates to see crates, their odds and your keys, and open the ones that allow it.
+    default: true
+  w.rewards.keys:
+    description: Give and take crate keys, and see other players' keys.
+    default: op
+  w.rewards.admin:
+    description: Create, edit, place and remove crates in game.
+    default: op

@@ -42,4 +42,4 @@ dependencyResolutionManagement {
     }
 }
 
-include("w-api", "w-kernel", "w-economy", "w-claims", "w-rules", "w-essentials", "w-plugins")
+include("w-api", "w-kernel", "w-economy", "w-claims", "w-rules", "w-essentials", "w-rewards", "w-plugins")
