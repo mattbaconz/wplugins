@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.Plugin;
@@ -103,31 +104,30 @@ public class WPluginsPlugin extends JavaPlugin implements WKernel {
 
   @Override
   public void onDisable() {
-    // Flush modules in reverse dependency order before closing shared SQLite storage.
-    if (rewards != null) {
-      rewards.disable();
-      rewards = null;
-    }
-    if (essentials != null) {
-      essentials.disable();
-      essentials = null;
-    }
-    if (rules != null) {
-      rules.disable();
-      rules = null;
-    }
-    if (claims != null) {
-      claims.disable(this);
-      claims = null;
-    }
-    if (economy != null) {
-      economy.disable(this);
-      economy = null;
-    }
+    // Flush modules in reverse dependency order before closing shared SQLite storage. One module failing
+    // to stop must not keep the others, or the storage flush that saves their queued writes, from running.
+    if (rewards != null) stop("W Rewards", rewards::disable);
+    if (essentials != null) stop("W Essentials", essentials::disable);
+    if (rules != null) stop("W Rules", rules::disable);
+    if (claims != null) stop("W Claims", () -> claims.disable(this));
+    if (economy != null) stop("W Economy", () -> economy.disable(this));
+    rewards = null;
+    essentials = null;
+    rules = null;
+    claims = null;
+    economy = null;
     if (runtime != null) {
       runtime.disable();
     }
     getServer().getServicesManager().unregisterAll(this);
+  }
+
+  private void stop(String module, Runnable disable) {
+    try {
+      disable.run();
+    } catch (RuntimeException | LinkageError e) {
+      getLogger().log(Level.SEVERE, module + " failed to stop cleanly. The other modules are still stopping and saving.", e);
+    }
   }
 
   WKernelRuntime<WPluginsConfig> runtime() {

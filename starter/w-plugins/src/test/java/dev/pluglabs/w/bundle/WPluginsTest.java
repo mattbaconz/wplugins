@@ -222,6 +222,33 @@ class WPluginsTest {
     }
   }
 
+  @Test
+  void aModuleThatFailsToStopStillLetsStorageFlushAndClose() throws Exception {
+    // W Rewards asks isStopping first at shutdown, so failing it once makes that module throw.
+    ServerMock server = MockBukkit.mock(new ServerMock() {
+      private boolean failed;
+
+      @Override
+      public boolean isStopping() {
+        if (!failed) {
+          failed = true;
+          throw new IllegalStateException("simulated shutdown failure");
+        }
+        return false;
+      }
+    });
+    server.addSimpleWorld("world");
+    WPluginsPlugin bundle = MockBukkit.load(WPluginsPlugin.class);
+    assertNotNull(bundle.rewardsModule());
+
+    server.getPluginManager().disablePlugin(bundle);
+
+    java.util.concurrent.ExecutionException closed = assertThrows(java.util.concurrent.ExecutionException.class,
+        () -> bundle.storage().read(c -> 1).get());
+    assertInstanceOf(IllegalStateException.class, closed.getCause());
+    assertNull(bundle.economyModule());
+  }
+
   /** Test-only bundle subclass that boots with Economy, Rules and Essentials turned off. */
   public static class ClaimsOnlyBundle extends WPluginsPlugin {
     @Override

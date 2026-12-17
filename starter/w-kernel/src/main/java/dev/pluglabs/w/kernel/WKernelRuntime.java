@@ -151,11 +151,12 @@ public final class WKernelRuntime<C extends Record> implements WKernel, Listener
   }
 
   public void disable() {
+    // Storage closes last and always, because closing it is what flushes queued writes.
     if (studioHttp != null) {
-      studioHttp.stop();
+      quietly(studioHttp::stop);
       studioHttp = null;
     }
-    unhooks.forEach(Runnable::run);
+    unhooks.forEach(this::quietly);
     unhooks.clear();
     if (storage != null) {
       storage.close();
@@ -186,6 +187,14 @@ public final class WKernelRuntime<C extends Record> implements WKernel, Listener
         host.getLogger().info(log("w-kernel.journal.pruned", Argument.numeric("count", deleted), Argument.numeric("days", days)));
       }
     });
+  }
+
+  private void quietly(Runnable step) {
+    try {
+      step.run();
+    } catch (RuntimeException | LinkageError e) {
+      host.getLogger().log(java.util.logging.Level.SEVERE, log("w-kernel.stop-failed"), e);
+    }
   }
 
   private static String log(String key, ComponentLike... args) {
