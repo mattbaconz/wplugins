@@ -35,6 +35,7 @@ At a placed crate, left-click shows the rewards, right-click opens one, and snea
 
 For vote rewards, have your vote plugin run `crates key give {player} vote` with its own name for the player.
 
+- **3D crates and keys:** the two example crates and their keys have 3D models, and players are offered the resource pack when they join, but only while a crate uses a model. Give any crate one with **3D model** in the editor or `model:` in `crates.yml` (`wplugins:vote_crate` or `wplugins:treasure_crate`). Without the pack, players see the plain block and a vanilla key. If your server already sends its own pack, set `pack.send: false` in `rewards/config.yml` and merge in `plugins/WPlugins/rewards/WPlugins-pack.zip`.
 - **Keys** are marked with item data that can't be typed or renamed onto an item. A crate can also need no key, with a cooldown instead.
 - **Chances:** the preview and the roll use one calculation, including win limits and the optional guaranteed win after a set number of opens.
 - **Rewards are saved before they are handed over.** If the server stops, or the player leaves or dies while a crate is opening, they get the reward when they are back. What doesn't fit waits for `/crates claim` and is never dropped on the ground.

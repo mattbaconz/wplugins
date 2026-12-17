@@ -212,6 +212,8 @@ final class Openings implements Listener {
     private static final int STEPS = 14;
     private static final int TICKS = 60;
     private static final int LINGER = 50;
+    /** How high the reward rises: over the open lid when the crate has a model, else just out of the block. */
+    private final float lift;
 
     private final Player player;
     private final Opened opened;
@@ -230,6 +232,7 @@ final class Openings implements Listener {
       this.opened = opened;
       this.block = block;
       this.won = opened.rewards().getFirst();
+      this.lift = opened.crate().config().model().isBlank() ? 0.9f : 1.5f;
     }
 
     void start() {
@@ -254,7 +257,7 @@ final class Openings implements Listener {
     private void rise() {
       item.setInterpolationDelay(0);
       item.setInterpolationDuration((int) (TICKS / speed()));
-      item.setTransformation(new Transformation(new Vector3f(0, 0.9f, 0), new AxisAngle4f(), new Vector3f(1.2f), new AxisAngle4f()));
+      item.setTransformation(new Transformation(new Vector3f(0, lift, 0), new AxisAngle4f(), new Vector3f(1.2f), new AxisAngle4f()));
       tick();
     }
 
@@ -278,7 +281,7 @@ final class Openings implements Listener {
 
     private void land() {
       item.setItemStack(won.icon());
-      Location top = item.getLocation().add(0, 1.5, 0);
+      Location top = item.getLocation().add(0, lift + 0.6, 0);
       name = top.getWorld().spawn(top, TextDisplay.class, d -> {
         CrateBlocks.style(d);
         d.text(Text.render(player, Text.reward(catalog, won)).appendNewline().append(Text.mini(won.rarity().name())));

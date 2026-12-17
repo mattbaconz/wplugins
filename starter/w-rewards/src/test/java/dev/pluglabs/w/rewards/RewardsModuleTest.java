@@ -290,6 +290,58 @@ class RewardsModuleTest {
   }
 
   @Test
+  void theCrateListIsOneRowWithTheCratesInTheMiddle() {
+    int crates = rewards.catalog().crates().size();
+    assertTrue(crates > 0 && crates < 9, "the default crates fit one row");
+    run(alex, "crates");
+    assertEquals(9, top(alex).getSize(), "no empty row under the crates");
+    int first = (9 - crates) / 2;
+    for (int slot = 0; slot < 9; slot++) {
+      boolean crate = !name(top(alex).getItem(slot)).isEmpty();
+      assertEquals(slot >= first && slot < first + crates, crate, "slot " + slot);
+    }
+  }
+
+  @Test
+  void aCrateWithAModelShowsItOverTheBlockUntilTheModelGoes() {
+    // MockBukkit keeps neither item models nor custom model data, so the lab checks what the display and keys show.
+    crate("rise", c -> c.withModel("wplugins:vote_crate"));
+    Block block = place("rise");
+    server.getPluginManager().callEvent(new ChunkLoadEvent(block.getChunk(), false));
+    settle();
+    ItemDisplay model = world.getEntitiesByClass(ItemDisplay.class).stream().findFirst().orElseThrow();
+    assertFalse(model.isPersistent(), "never saved with the world, so it goes with its chunk");
+    assertTrue(rewards.blocks().hide(RewardsStore.Spot.of(block)));
+    settle();
+    assertTrue(model.isValid(), "the lid goes up on the same display");
+    assertEquals(1, world.getEntitiesByClass(ItemDisplay.class).size());
+    rewards.blocks().show(RewardsStore.Spot.of(block));
+    crate("rise", c -> c.withModel(""));
+    ticks(45); // placed crates notice changed crates every 2 seconds
+    assertFalse(model.isValid(), "gone with the model");
+  }
+
+  @Test
+  void playersGetThePackForThisVersionAndOwnersACopy() throws Exception {
+    String version = plugin.getPluginMeta().getVersion();
+    crates(c -> c.withCrates(c.crates().entrySet().stream()
+        .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, e -> e.getValue().withModel("")))));
+    assertNull(rewards.pack().request(Component.empty()), "no prompt while no crate has a model, as after an update");
+    crates(c -> c.withCrates(Map.of("rise", crate().withModel("wplugins:vote_crate"))));
+    var info = rewards.pack().request(Component.empty()).packs().getFirst();
+    assertEquals("https://github.com/mattbaconz/wplugins/releases/download/wplugins-v" + version + "/WPlugins-pack-" + version + ".zip",
+        info.uri().toString());
+    byte[] copy = Files.readAllBytes(plugin.getDataFolder().toPath().resolve(Pack.FILE));
+    assertEquals(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1").digest(copy)), info.hash(),
+        "the hash of the copy, which is the file on GitHub");
+    rewards.config().update(c -> new RewardsConfig(c.crates(), new RewardsConfig.Pack(true, true, "https://example.com/pack.zip")));
+    info = rewards.pack().request(Component.empty()).packs().getFirst();
+    assertEquals("", info.hash(), "someone else's file has its own hash");
+    rewards.config().update(c -> new RewardsConfig(c.crates(), new RewardsConfig.Pack(false, false, "")));
+    assertNull(rewards.pack().request(Component.empty()));
+  }
+
+  @Test
   void aDoubleClickOrAHeldButtonOpensOne() {
     Block block = place("test");
     give(alex, "test", 3);

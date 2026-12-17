@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "WPlugins: 3D crates and keys",
+    "min_format": 75,
+    "max_format": 999
+  }
+}

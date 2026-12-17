@@ -86,7 +86,9 @@ final class Catalog {
     ItemStack icon = item(crate.icon(), "icon", problems);
     ItemStack key = item(crate.keyItem(), "key-item", problems);
     problems.forEach(p -> log.warning("Crate " + id + " can't be opened: " + p));
-    return new Crate(id, crate, icon == null ? new ItemStack(Material.CHEST) : icon.asOne(), key == null ? new ItemStack(Material.TRIAL_KEY) : key.asOne(),
+    icon = Models.mark(icon == null ? new ItemStack(Material.CHEST) : icon.asOne(), crate.model());
+    key = Models.mark(key == null ? new ItemStack(Material.TRIAL_KEY) : key.asOne(), crate.model());
+    return new Crate(id, crate, icon, key,
         List.copyOf(rewards), guaranteeRank, problems.isEmpty() ? null : problems.getFirst());
   }
 

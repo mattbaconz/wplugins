@@ -18,7 +18,10 @@ import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.Directional;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.Event;
@@ -39,7 +42,11 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 /**
  * Crates placed in the world: left-click shows the rewards, right-click opens one, sneak + right-click
@@ -51,6 +58,7 @@ final class CrateBlocks implements Listener {
   /** Holding the button clicks every fifth of a second; that is one click, not a crate each time. */
   private static final long HELD_NANOS = 300_000_000L;
   private static final int REFRESH_TICKS = 40;
+  /** Turns a model so that its front, drawn facing north, faces the way the block does. */
 
   /** What clicks on a placed crate do, so that this class needs neither menus nor animations. */
   interface Clicks {
@@ -70,6 +78,7 @@ final class CrateBlocks implements Listener {
   Clicks clicks;
 
   private final Map<Spot, TextDisplay> holograms = new ConcurrentHashMap<>();
+  private final Map<Spot, ItemDisplay> models = new ConcurrentHashMap<>();
   /** Crates whose hologram makes way for an opening. */
   private final Set<Spot> hidden = ConcurrentHashMap.newKeySet();
   private final Map<UUID, Placing> placing = new ConcurrentHashMap<>();
@@ -107,6 +116,7 @@ final class CrateBlocks implements Listener {
     // plugins on a thread that can't remove entities, and trying would end the rest of the shutdown.
     if (Bukkit.isStopping()) return;
     for (TextDisplay hologram : holograms.values()) if (Bukkit.isOwnedByCurrentRegion(hologram)) hologram.remove();
+    for (ItemDisplay model : models.values()) if (Bukkit.isOwnedByCurrentRegion(model)) model.remove();
   }
 
   Crate at(Block block) {
@@ -288,7 +298,7 @@ final class CrateBlocks implements Listener {
     }
   }
 
-  /** Takes the hologram at {@code spot} away until {@link #show}. Returns false if it already is. */
+  /** Takes the hologram at {@code spot} away and opens its model's lid until {@link #show}. Returns false if it already is. */
   boolean hide(Spot spot) {
     if (!hidden.add(spot)) return false;
     refresh(spot);
@@ -299,7 +309,7 @@ final class CrateBlocks implements Listener {
     if (hidden.remove(spot)) refresh(spot);
   }
 
-  /** Puts the right hologram above {@code spot}, or none, if its chunk is loaded. */
+  /** Puts the right model and hologram on {@code spot}, or none, if its chunk is loaded. */
   private void refresh(Spot spot) {
     Location at = spot.location();
     if (stopped || at == null || !at.isChunkLoaded()) return;
@@ -307,14 +317,55 @@ final class CrateBlocks implements Listener {
       TextDisplay old = holograms.remove(spot);
       if (old != null && old.isValid()) old.remove();
       String id = store.blocks().get(spot);
-      Crate crate = id == null ? null : catalog.get(id);
-      if (stopped || crate == null || crate.config().hologram().isEmpty() || hidden.contains(spot) || !at.isChunkLoaded()) return;
+      Crate crate = id == null || stopped || !at.isChunkLoaded() ? null : catalog.get(id);
+      String model = crate == null ? "" : crate.config().model();
+      model(spot, at, model);
+      if (crate == null || crate.config().hologram().isEmpty() || hidden.contains(spot)) return;
       List<Component> lines = crate.config().hologram().stream().map(line -> Text.mini(line.replace("{name}", crate.config().name()))).toList();
-      holograms.put(spot, at.getWorld().spawn(at.clone().add(0, 1.25, 0), TextDisplay.class, d -> {
+      // A model's lid stands up to half a block above the block it covers.
+      holograms.put(spot, at.getWorld().spawn(at.clone().add(0, model.isBlank() ? 1.25 : 1.7, 0), TextDisplay.class, d -> {
         style(d);
         d.text(Component.join(JoinConfiguration.newlines(), lines));
       }));
     });
+  }
+
+  /**
+   * Shows {@code model} over the block at {@code spot}, a little bigger so that it covers it, or takes it
+   * away when blank. The display stands on top of the block, where the light is, and draws half a block down.
+   */
+  private void model(Spot spot, Location at, String model) {
+    ItemDisplay display = models.get(spot);
+    if (display != null && !display.isValid()) display = null; // gone with its chunk
+    if (model.isBlank()) {
+      if (display != null) display.remove();
+      models.remove(spot);
+      return;
+    }
+    ItemStack item = Models.placed(model, hidden.contains(spot));
+    if (display != null) {
+      display.setItemStack(item);
+      return;
+    }
+    Location top = at.clone().add(0, 1, 0);
+    top.setYaw(yaw(at.getBlock()));
+    models.put(spot, at.getWorld().spawn(top, ItemDisplay.class, d -> {
+      d.setPersistent(false);
+      d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+      d.setTransformation(new Transformation(new Vector3f(0, -0.5f, 0), new AxisAngle4f(), new Vector3f(1), new AxisAngle4f()));
+      d.setItemStack(item);
+    }));
+  }
+
+  /** The way a model faces: the way its block does, or south for a block that faces no way. */
+  private static float yaw(Block block) {
+    BlockFace face = block.getBlockData() instanceof Directional d ? d.getFacing() : BlockFace.SOUTH;
+    return switch (face) {
+      case WEST -> 90;
+      case NORTH -> 180;
+      case EAST -> 270;
+      default -> 0;
+    };
   }
 
   /** Text that floats without a box, faces whoever looks and is never saved with the world. */

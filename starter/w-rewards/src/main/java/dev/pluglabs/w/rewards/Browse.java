@@ -87,7 +87,9 @@ final class Browse {
     private int page;
 
     CrateList(Player player) {
-      super(player, Math.min(6, catalog.crates().size() / 9 + 2), Component.translatable("w-rewards.menu.list"));
+      // As tall as the crates need; a row of arrows only when they take more than one page.
+      super(player, catalog.crates().size() <= 54 ? Math.max(1, (catalog.crates().size() + 8) / 9) : 6,
+          Component.translatable("w-rewards.menu.list"));
     }
 
     void show() {
@@ -97,19 +99,21 @@ final class Browse {
 
     private void draw() {
       clear();
-      int slots = getInventory().getSize() - 9;
-      for (int i = 0; i < slots && page * slots + i < crates.size(); i++) {
+      int size = getInventory().getSize();
+      int slots = crates.size() <= size ? size : size - 9;
+      int from = crates.size() < 9 ? (9 - crates.size()) / 2 : 0; // a short row sits in the middle
+      for (int i = 0; i < slots - from && page * slots + i < crates.size(); i++) {
         Crate crate = crates.get(page * slots + i);
         List<Component> lore = status(viewer, crate);
         lore.add(Component.empty());
         lore.add(line("w-rewards.menu.see-rewards"));
-        set(i, Text.item(viewer, crate.icon(), Text.crate(crate), lore), () -> preview(viewer, crate, null, () -> list(viewer)));
+        set(from + i, Text.item(viewer, crate.icon(), Text.crate(crate), lore), () -> preview(viewer, crate, null, () -> list(viewer)));
       }
       pages(this, page, (crates.size() - 1) / slots, p -> {
         page = p;
         draw();
       });
-      fill(slots, filler());
+      fill(0, filler());
     }
   }
 

@@ -4,6 +4,7 @@ import dev.pluglabs.w.api.ConfigService;
 import dev.pluglabs.w.api.IncompatibleModuleException;
 import dev.pluglabs.w.api.WKernel;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.function.LongSupplier;
@@ -34,6 +35,7 @@ public final class RewardsModule {
   private Browse browse;
   private Editor editor;
   private CrateCommands commands;
+  private Pack pack;
   /** What rolls the rewards, and the wall clock for cooldowns. Tests swap them. */
   RandomGenerator random = new SecureRandom();
   LongSupplier clock = System::currentTimeMillis;
@@ -73,6 +75,12 @@ public final class RewardsModule {
 
     var events = host.getServer().getPluginManager();
     for (Listener l : List.of(new Menu.Events(kernel.scheduler()), keys, grants, openings, blocks)) events.registerEvents(l, host);
+    // Bundled, the module's files are in their own folder, like the configs (see ConfigService).
+    Path folder = host.getDataFolder().toPath();
+    if (!host.getName().equalsIgnoreCase(MODULE_NAME)) folder = folder.resolve("rewards");
+    pack = Pack.load(host.getResource(Pack.RESOURCE), folder, config::get,
+        () -> catalog.crates().values().stream().anyMatch(c -> !c.config().model().isBlank()), host.getPluginMeta().getVersion(), host.getLogger());
+    if (pack != null) events.registerEvents(pack, host);
     host.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
         event -> event.registrar().register(commands.node(), "See, open and edit crates", List.of("crate")));
     RewardsPlaceholders.register(kernel.placeholders(), host, catalog, grants);
@@ -97,4 +105,5 @@ public final class RewardsModule {
   Browse browse() { return browse; }
   Editor editor() { return editor; }
   CrateCommands commands() { return commands; }
+  Pack pack() { return pack; }
 }

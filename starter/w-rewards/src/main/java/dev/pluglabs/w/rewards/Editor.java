@@ -450,6 +450,7 @@ final class Editor {
           c.hologram().stream().map(l -> Text.mini(l.replace("{name}", c.name()))).toList(), (x, v) -> x.withHologram(v.lines().toList()));
       Animation next = Animation.values()[(c.animation().ordinal() + 1) % Animation.values().length];
       toggle(15, Material.FIREWORK_ROCKET, "animation", now(line("animation." + c.animation().name().toLowerCase(Locale.ROOT))), x -> x.withAnimation(next));
+      ask(16, Material.ARMOR_STAND, "model", c.model(), false, List.of(now(c.model())), (x, v) -> x.withModel(v.strip()));
 
       toggle(19, Material.TRIAL_KEY, "needs-key", now(c.needsKey()), x -> x.withAccess(!c.needsKey(), x.remote(), x.restricted()));
       toggle(20, Material.ENDER_EYE, "remote", now(c.remote()), x -> x.withAccess(x.needsKey(), !c.remote(), x.restricted()));

@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.bukkit.NamespacedKey;
 
 /** {@code crates.yml}: every crate and its rewards. The in-game editor writes this file too. */
 public record CratesConfig(
@@ -31,6 +32,8 @@ public record CratesConfig(
           cooldown: the wait between two opens per player, like 30m or 1d. Leave it out for none
           guarantee-after, guarantee-rarity: win that tier or better at least once every this many opens
           hologram: the lines above a placed crate. {name} is the crate's name
+          model: the 3D model a placed crate, its key and its icon show with the W resource pack, like
+            wplugins:vote_crate or wplugins:treasure_crate, or one from your own pack. Leave it out for none
 
         A reward's settings:
           weight: its share of the odds. A reward with weight 10 in a crate that adds up to 200 is won 5% of the time
@@ -69,10 +72,11 @@ public record CratesConfig(
       @Range(min = 0, max = 100_000) int guaranteeAfter,
       String guaranteeRarity,
       List<String> hologram,
+      String model,
       Map<String, Reward> rewards) {
 
     static final Crate DEFAULTS = new Crate("Crate", "minecraft:chest", true, "minecraft:trial_key", "", Animation.ROULETTE, true,
-        false, "", 0, "", List.of("{name}", "<gray>Left-click to see the rewards", "<gray>Right-click to open"), Map.of());
+        false, "", 0, "", List.of("{name}", "<gray>Left-click to see the rewards", "<gray>Right-click to open"), "", Map.of());
 
     public Crate {
       Items.check(icon);
@@ -83,52 +87,60 @@ public record CratesConfig(
       if (guaranteeAfter < 0) {
         throw new IllegalArgumentException("guarantee-after must be 0 or more, got " + guaranteeAfter);
       }
+      if (!model.isBlank() && NamespacedKey.fromString(model) == null) {
+        throw new IllegalArgumentException("model must be an item model like wplugins:vote_crate, got \"" + model + "\"");
+      }
       ids("reward", rewards);
     }
 
     Crate withName(String name) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withIcon(String icon) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withKey(String keyItem, String keyName) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withAnimation(Animation animation) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withAccess(boolean needsKey, boolean remote, boolean restricted) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withCooldown(String cooldown) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withGuarantee(int guaranteeAfter, String guaranteeRarity) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
     }
 
     Crate withHologram(List<String> hologram) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, rewards);
+          hologram, model, rewards);
+    }
+
+    Crate withModel(String model) {
+      return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
+          hologram, model, rewards);
     }
 
     Crate withRewards(Map<String, Reward> rewards) {
       return new Crate(name, icon, needsKey, keyItem, keyName, animation, remote, restricted, cooldown, guaranteeAfter, guaranteeRarity,
-          hologram, Collections.unmodifiableMap(rewards));
+          hologram, model, Collections.unmodifiableMap(rewards));
     }
   }
 
@@ -222,7 +234,7 @@ public record CratesConfig(
           "legendary", new Rarity("<gradient:#ffe066:#ff9f43>Legendary</gradient>", "minecraft:orange_stained_glass_pane", true)),
       ordered(
           "vote", new Crate("<gradient:#b8ffd0:#4fd58a>Vote Crate</gradient>", "minecraft:ender_chest", true, "minecraft:trial_key", "",
-              Animation.ROULETTE, true, false, "", 0, "", Crate.DEFAULTS.hologram(), ordered(
+              Animation.ROULETTE, true, false, "", 0, "", Crate.DEFAULTS.hologram(), "wplugins:vote_crate", ordered(
                   "bread", Reward.of(250, "common", "minecraft:bread 16"),
                   "iron", Reward.of(250, "common", "minecraft:iron_ingot 12"),
                   "torches", Reward.of(200, "common", "minecraft:torch 64"),
@@ -232,7 +244,7 @@ public record CratesConfig(
                   "golden-apple", Reward.of(15, "epic", "minecraft:golden_apple 4"),
                   "treasure-key", Reward.of(5, "legendary").withKeys(Map.of("treasure", 1)))),
           "treasure", new Crate("<gradient:#ffe066:#ff9f43>Treasure Crate</gradient>", "minecraft:chest", true,
-              "minecraft:ominous_trial_key", "", Animation.RISE, true, false, "", 25, "legendary", Crate.DEFAULTS.hologram(), ordered(
+              "minecraft:ominous_trial_key", "", Animation.RISE, true, false, "", 25, "legendary", Crate.DEFAULTS.hologram(), "wplugins:treasure_crate", ordered(
                   "emeralds", Reward.of(300, "uncommon", "minecraft:emerald 24"),
                   "diamonds", Reward.of(250, "uncommon", "minecraft:diamond 8"),
                   "xp", Reward.of(200, "uncommon", "minecraft:experience_bottle 48"),
